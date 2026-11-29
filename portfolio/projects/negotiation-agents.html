@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Negotiation Agents — Moiz Ahmad</title>
+<meta name="description" content="Two autonomous agents, a buyer and a seller, bargain over a price using different concession strategies. Watch the offers converge, run a strategy tournament, or negotiate against the seller yourself."/>
+<link rel="stylesheet" href="ai-lab/ai.css"/>
+<script src="ai-lab/ai.js"></script>
+<style>
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.field{display:flex;flex-direction:column;gap:.25rem;margin-bottom:.5rem}.field label{font-size:.68rem;font-weight:600;color:var(--muted)}
+select{width:100%}
+.log{font-family:ui-monospace,Consolas,monospace;font-size:.74rem;max-height:240px}
+.log div{padding:.22rem 0;border-bottom:1px solid var(--line)}.log .s{color:var(--c1)}.log .b{color:var(--b)}.log .d{color:var(--good);font-weight:800}.log .x{color:var(--bad);font-weight:800}
+table.mx{width:100%;border-collapse:collapse;font-size:.76rem}.mx th,.mx td{padding:.4rem .45rem;border:1px solid var(--line);text-align:center;font-family:ui-monospace,Consolas,monospace}.mx th{font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-family:inherit}
+.mx td.fail{color:var(--bad)}.mx small{display:block;color:var(--muted);font-size:.64rem}
+.mode{display:flex;gap:.4rem;margin-bottom:.8rem}
+.bubble{padding:.5rem .8rem;border-radius:14px;font-size:.85rem;margin:.3rem 0;max-width:88%}
+.bubble.me{background:var(--grad);color:#fff;margin-left:auto}.bubble.ag{background:var(--bg2);border:1px solid var(--line)}
+:root[data-theme="light"] .bubble.ag{background:#fff}
+.chat{max-height:250px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<header class="top"><a class="back" href="../index.html#projects">← Portfolio</a><div class="top-r"><span class="pill">AI Lab</span><button id="themeBtn" class="icon-btn" aria-label="Toggle theme"></button></div></header>
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">Multi-agent systems · Game theory · Automated negotiation</span>
+    <h1>Negotiation Agents</h1>
+    <p class="lead">Each side has a secret reservation price it will not cross and a strategy for how fast to give ground. Stubborn agents wait and concede late; eager ones give ground early. Run them against each other, compare every pairing, or step in as the buyer and negotiate against the seller agent yourself.</p>
+  </section>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-h">The deal <b>price of a service contract</b></div>
+      <div class="two">
+        <div><div class="card-h" style="color:var(--c1)">Seller agent</div>
+          <div class="field"><label>Opening ask</label><input id="s0" type="text" value="1200"/></div>
+          <div class="field"><label>Reservation (will not go below)</label><input id="sr" type="text" value="700"/></div>
+          <div class="field"><label>Strategy</label><select id="ss"></select></div></div>
+        <div><div class="card-h" style="color:var(--b)">Buyer agent</div>
+          <div class="field"><label>Opening bid</label><input id="b0" type="text" value="500"/></div>
+          <div class="field"><label>Reservation (will not go above)</label><input id="br" type="text" value="1000"/></div>
+          <div class="field"><label>Strategy</label><select id="bs"></select></div></div>
+      </div>
+      <div class="ctl"><label>Deadline: rounds available <output id="tO">20</output></label><input id="T" type="range" min="6" max="40" value="20"/></div>
+      <div class="row"><button class="btn primary" id="run">Run the negotiation</button><button class="btn" id="noz">Try: no overlap</button><button class="btn" id="human">Play as the buyer</button></div>
+      <div class="legend" style="margin-top:.7rem"><span><i style="background:var(--c1)"></i>seller's ask</span><span><i style="background:var(--b)"></i>buyer's bid</span><span>dashed = reservations</span></div>
+    </div>
+    <div class="card"><div class="card-h">Offers over time <b id="outc"></b></div><canvas id="cv" class="cv" style="aspect-ratio:16/10"></canvas>
+      <div class="metrics" style="margin-top:.8rem"><div class="metric"><div class="m-val" id="mP">–</div><div class="m-lab">Deal price</div></div><div class="metric"><div class="m-val" id="mR">–</div><div class="m-lab">Round</div></div><div class="metric"><div class="m-val" id="mSu">–</div><div class="m-lab">Seller gain</div></div><div class="metric"><div class="m-val" id="mBu">–</div><div class="m-lab">Buyer gain</div></div></div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:1.1rem">
+    <div class="card"><div class="card-h" id="logH">Negotiation log</div><div class="log scroll" id="log"></div>
+      <div id="hum" hidden><div class="chat" id="chat"></div><div class="row" style="margin-top:.6rem;flex-wrap:nowrap"><input id="offer" type="text" placeholder="Your offer"/><button class="btn primary" id="send">Offer</button></div><div class="small" id="hint" style="margin-top:.4rem"></div></div></div>
+    <div class="card"><div class="card-h">Strategy tournament <b>seller (rows) vs buyer (columns)</b></div><button class="btn primary" id="tour">Run all 16 pairings</button><div style="overflow-x:auto;margin-top:.6rem"><table class="mx" id="mx"></table></div><div class="small" style="margin-top:.5rem" id="tnote">Each cell shows the deal price and who gained more. Uses the numbers on the left.</div></div>
+  </div>
+
+  <section class="note">
+    <b>What's real here</b>
+    <ul>
+      <li><b>Real strategies from the negotiation literature:</b> time-dependent concession curves. An offer at round t is <code>start ± (reservation − start) · (t/T)^(1/β)</code>. <b>Boulware</b> (β=0.2) holds firm and concedes near the deadline, <b>Linear</b> (β=1) concedes steadily, <b>Conceder</b> (β=4) gives ground early, and <b>Tit-for-tat</b> mirrors the opponent's last concession. A deal is struck at the midpoint once the offers cross.</li>
+      <li><b>No deal is a real outcome:</b> if the buyer's maximum is below the seller's minimum there is no zone of agreement, and the agents correctly walk away. The same happens when both sides are too stubborn to cross before the deadline.</li>
+      <li><b>What the tournament shows</b> is specific to these numbers and this simple model: in my runs stubborn Boulware sellers extracted the most from eager buyers, but two Boulware agents often reach a deal only in the last rounds. Real negotiations also involve information, reputation and multiple issues, which this model leaves out. It is a scripted-strategy simulation, not a learned or LLM agent.</li>
+    </ul>
+  </section>
+  <footer class="foot">Built by Moiz Ahmad · runs entirely in your browser</footer>
+</main>
+
+<script>
+const { $ } = AI;
+const STR = { boulware: ['Boulware (stubborn)', 0.2], linear: ['Linear', 1], conceder: ['Conceder (eager)', 4], tft: ['Tit-for-tat', null] };
+$('#ss').innerHTML = $('#bs').innerHTML = Object.entries(STR).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join(''); $('#ss').value = 'boulware'; $('#bs').value = 'linear';
+const cfg = () => ({ s0: +$('#s0').value, sr: +$('#sr').value, b0: +$('#b0').value, br: +$('#br').value, T: +$('#T').value, ss: $('#ss').value, bs: $('#bs').value });
+/* ---------- the agents ---------- */
+function offerAt(side, c, t, strat, hist) {
+  // side 's': ask descends from s0 to sr ; side 'b': bid ascends from b0 to br
+  const start = side === 's' ? c.s0 : c.b0, res = side === 's' ? c.sr : c.br, dir = side === 's' ? -1 : 1, span = Math.abs(res - start);
+  let conc; // amount conceded from the start
+  if (strat === 'tft') { const mine = hist.mine, theirs = hist.theirs; if (!mine.length) conc = span * 0.02; else { const last = mine[mine.length - 1], oppStart = theirs.length > 1 ? theirs[0] : null; const oppMove = oppStart === null ? span * 0.02 : Math.abs(theirs[theirs.length - 1] - theirs[theirs.length - 2]); conc = Math.abs(last - start) + Math.max(oppMove, span * 0.005); } }
+  else conc = span * Math.pow(t / c.T, 1 / STR[strat][1]);
+  conc = Math.min(conc, span); return start + dir * conc;
+}
+function negotiate(c) {
+  const asks = [], bids = [], log = []; const hs = { mine: [], theirs: [] }, hb = { mine: [], theirs: [] };
+  for (let t = 0; t <= c.T; t++) {
+    const a = offerAt('s', c, t, c.ss, { mine: asks, theirs: bids }), b = offerAt('b', c, t, c.bs, { mine: bids, theirs: asks }); asks.push(a); bids.push(b); void hs; void hb;
+    log.push({ t, a, b });
+    if (b >= a - 1e-9) { const price = (a + b) / 2; return { deal: true, price, t, asks, bids, log, su: (price - c.sr) / (c.s0 - c.sr), bu: (c.br - price) / (c.br - c.b0) }; }
+  }
+  return { deal: false, asks, bids, log };
+}
+/* ---------- chart ---------- */
+const cv = $('#cv'); let lastRes = null, lastCfg = null, shown = 0;
+function draw() {
+  const ctx = cv.getContext('2d'), w = cv._w, h = cv._h; if (!w) return; ctx.clearRect(0, 0, w, h); const c = lastCfg || cfg(), pad = { l: 46, r: 12, t: 14, b: 24 }, lo = Math.min(c.b0, c.sr, c.br) * 0.95, hi = Math.max(c.s0, c.br, c.sr) * 1.03, X = t => pad.l + (t / c.T) * (w - pad.l - pad.r), Y = v => pad.t + (1 - (v - lo) / (hi - lo)) * (h - pad.t - pad.b);
+  ctx.font = '11px ui-monospace,Consolas,monospace'; ctx.fillStyle = AI.css('--muted'); ctx.strokeStyle = AI.css('--line2'); for (let k = 0; k <= 4; k++) { const v = lo + ((hi - lo) * k) / 4, y = Y(v); ctx.globalAlpha = .4; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke(); ctx.globalAlpha = 1; ctx.textAlign = 'right'; ctx.fillText(Math.round(v), pad.l - 5, y + 4); } ctx.textAlign = 'center'; ctx.fillText('round →', w / 2, h - 5);
+  ctx.setLineDash([5, 5]); [[c.sr, AI.css('--c1')], [c.br, AI.css('--b')]].forEach(([v, col]) => { ctx.strokeStyle = col; ctx.globalAlpha = .55; ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke(); ctx.globalAlpha = 1; }); ctx.setLineDash([]);
+  if (lastRes) { [[lastRes.asks, AI.css('--c1')], [lastRes.bids, AI.css('--b')]].forEach(([arr, col]) => { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); arr.slice(0, shown + 1).forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)))); ctx.stroke(); }); if (lastRes.deal && shown >= lastRes.t) { ctx.fillStyle = AI.css('--good'); ctx.beginPath(); ctx.arc(X(lastRes.t), Y(lastRes.price), 7, 0, 6.3); ctx.fill(); ctx.fillStyle = AI.css('--text'); ctx.textAlign = 'center'; ctx.fillText('deal ' + Math.round(lastRes.price), X(lastRes.t), Y(lastRes.price) - 12); } }
+}
+AI.fit(cv, draw); AI.onTheme(draw);
+const pct = v => Math.round(v * 100) + '%';
+function show(res, c) {
+  lastRes = res; lastCfg = c; shown = 0; $('#log').innerHTML = ''; $('#hum').hidden = true; $('#logH').textContent = 'Negotiation log'; ['mP', 'mR', 'mSu', 'mBu'].forEach(i => ($('#' + i).textContent = '–')); $('#outc').textContent = '';
+  const n = res.log.length; let i = 0; const tick = () => { shown = i; const r = res.log[i]; $('#log').insertAdjacentHTML('afterbegin', `<div>Round ${r.t}: <span class="s">seller asks ${Math.round(r.a)}</span> · <span class="b">buyer bids ${Math.round(r.b)}</span></div>`); draw(); i++; if (i < n) setTimeout(tick, 120); else done(); }; const done = () => { if (res.deal) { $('#log').insertAdjacentHTML('afterbegin', `<div class="d">DEAL at ${Math.round(res.price)} in round ${res.t}. Midpoint of ${Math.round(res.asks[res.t])} and ${Math.round(res.bids[res.t])}.</div>`); $('#mP').textContent = Math.round(res.price); $('#mR').textContent = res.t; $('#mSu').textContent = pct(res.su); $('#mBu').textContent = pct(res.bu); $('#outc').textContent = 'deal'; } else { const zopa = c.br >= c.sr; $('#log').insertAdjacentHTML('afterbegin', `<div class="x">NO DEAL. ${zopa ? 'Both sides held out too long; the deadline passed before the offers crossed.' : `The buyer's maximum (${c.br}) is below the seller's minimum (${c.sr}), so no agreement is possible.`}</div>`); $('#outc').textContent = 'no deal'; } draw(); }; tick();
+}
+function valid() { const c = cfg(); if ([c.s0, c.sr, c.b0, c.br].some(x => !isFinite(x) || x <= 0)) return null; if (c.s0 < c.sr || c.b0 > c.br) return null; return c; }
+$('#run').onclick = () => { const c = valid(); if (!c) { $('#log').innerHTML = '<div class="x">Check the numbers: the opening ask must be at or above the seller\'s reservation, and the opening bid at or below the buyer\'s.</div>'; return; } show(negotiate(c), c); };
+$('#noz').onclick = () => { $('#br').value = 600; $('#run').click(); };
+$('#T').oninput = e => ($('#tO').textContent = e.target.value);
+$('#tour').onclick = () => { const c = valid(); if (!c) return; const ks = Object.keys(STR); let html = '<tr><th>Seller ↓ / Buyer →</th>' + ks.map(k => `<th>${STR[k][0].split(' ')[0]}</th>`).join('') + '</tr>', best = { s: -1, b: -1 };
+  const M = ks.map(s => ks.map(b => { const r = negotiate({ ...c, ss: s, bs: b }); return r; })); const tot = { s: ks.map(() => 0), b: ks.map(() => 0) };
+  M.forEach((row, i) => row.forEach((r, j) => { if (r.deal) { tot.s[i] += r.su; tot.b[j] += r.bu; } })); void best;
+  html += ks.map((s, i) => `<tr><th>${STR[s][0].split(' ')[0]}</th>${M[i].map(r => r.deal ? `<td>${Math.round(r.price)}<small>S ${pct(r.su)} · B ${pct(r.bu)} · r${r.t}</small></td>` : '<td class="fail">no deal</td>').join('')}</tr>`).join('');
+  $('#mx').innerHTML = html; const bs = tot.s.indexOf(Math.max(...tot.s)), bb = tot.b.indexOf(Math.max(...tot.b)); $('#tnote').innerHTML = `Averaged over the four opponents, the best seller strategy here is <b>${STR[ks[bs]][0]}</b> and the best buyer strategy is <b>${STR[ks[bb]][0]}</b>. S and B are each side's share of its possible gain; r is the round the deal closed. Change the numbers and run it again: results shift.`; };
+/* ---------- play as the buyer ---------- */
+let H = null;
+$('#human').onclick = () => { const c = valid(); if (!c) return; H = { c, t: 0, asks: [], bids: [], done: false }; lastRes = { asks: [], bids: [], log: [], deal: false }; lastCfg = c; shown = 0; $('#log').innerHTML = ''; $('#hum').hidden = false; $('#logH').textContent = 'You are the buyer'; $('#chat').innerHTML = ''; ['mP', 'mR', 'mSu', 'mBu'].forEach(i => ($('#' + i).textContent = '–')); $('#outc').textContent = ''; bub('ag', `I am the seller (${STR[c.ss][0]}). My opening ask is ${c.s0}. You have ${c.T} rounds. What is your offer?`); H.asks.push(c.s0); $('#hint').textContent = `Your own walk-away price is ${c.br} (do not pay more than that). The agent's real minimum is hidden.`; lastRes.asks = [c.s0]; draw(); };
+function bub(k, t) { const d = document.createElement('div'); d.className = 'bubble ' + k; d.textContent = t; $('#chat').appendChild(d); $('#chat').scrollTop = 1e6; }
+$('#send').onclick = () => {
+  if (!H || H.done) return; const v = parseFloat($('#offer').value); if (!isFinite(v) || v <= 0) return; $('#offer').value = ''; const c = H.c; H.t++; const t = H.t; H.bids.push(v); bub('me', `I offer ${Math.round(v)}.`);
+  const myAsk = offerAt('s', c, t, c.ss, { mine: H.asks, theirs: H.bids });
+  if (v >= myAsk - 1e-9 && v >= c.sr) { H.done = true; bub('ag', `Deal! ${Math.round(v)} works for me.`); const su = (v - c.sr) / (c.s0 - c.sr), bu = (c.br - v) / (c.br - c.b0); $('#mP').textContent = Math.round(v); $('#mR').textContent = t; $('#mSu').textContent = pct(su); $('#mBu').textContent = pct(Math.max(0, bu)); $('#outc').textContent = 'deal'; $('#hint').textContent = v > c.br ? `You paid above your own limit (${c.br}): that is a bad deal for you.` : `You kept ${pct(Math.max(0, bu))} of your possible gain.`; }
+  else if (t >= c.T) { H.done = true; bub('ag', `We are out of rounds, and ${Math.round(v)} is below my limit. No deal.`); $('#outc').textContent = 'no deal'; }
+  else { H.asks.push(myAsk); bub('ag', `Not enough. My counter is ${Math.round(myAsk)}. (Round ${t} of ${c.T})`); }
+  lastRes = { asks: H.asks.slice(), bids: [c.b0, ...H.bids].slice(0, H.asks.length), log: [], deal: false }; shown = H.asks.length - 1; draw();
+};
+$('#offer').onkeydown = e => { if (e.key === 'Enter') $('#send').click(); };
+window.__neg = { negotiate, offerAt, cfg };
+</script>
+</body>
+</html>

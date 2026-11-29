@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Multi-Agent Research Team — Moiz Ahmad</title>
+<meta name="description" content="Five cooperating agents (planner, researcher, reader, critic, writer) answer a question using live Wikipedia, check their own evidence, and write a cited answer, or admit they could not find support."/>
+<link rel="stylesheet" href="ai-lab/ai.css"/>
+<script src="ai-lab/ai.js"></script>
+<style>
+.lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem;margin-bottom:1rem}
+@media(max-width:760px){.lanes{grid-template-columns:repeat(2,1fr)}}
+.ln{border:1px solid var(--line2);border-radius:14px;padding:.6rem .5rem;text-align:center;font-size:.72rem;background:var(--bg2);transition:.25s}
+:root[data-theme="light"] .ln{background:#fff}
+.ln b{display:block;font-size:.8rem;margin-bottom:.15rem}.ln span{color:var(--muted)}
+.ln.run{border-color:var(--c1);box-shadow:0 0 0 2px color-mix(in srgb,var(--c1) 25%,transparent)}.ln.done{border-color:var(--good)}.ln.fail{border-color:var(--bad)}
+.ln i{font-style:normal;display:block;font-size:1.3rem;margin-bottom:.15rem}
+.msg{display:grid;grid-template-columns:92px minmax(0,1fr);gap:.6rem;padding:.5rem .65rem;border:1px solid var(--line);border-radius:12px;background:var(--bg2);font-size:.82rem;margin-bottom:.4rem;animation:pop .25s both}
+:root[data-theme="light"] .msg{background:#fff}@keyframes pop{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.msg .w{font-size:.62rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.w.pl{color:#a78bfa}.w.re{color:var(--b)}.w.rd{color:var(--c1)}.w.cr{color:var(--bad)}.w.wr{color:var(--good)}
+.tr{max-height:340px;overflow:auto}
+.ans p{margin:.5rem 0;line-height:1.65;font-size:.92rem}.ans sup a{color:var(--b);text-decoration:none;font-weight:700}
+.src{font-size:.78rem;margin:.25rem 0}.src a{color:var(--b)}
+.conf{display:inline-block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:.25rem .75rem;border-radius:99px;color:#fff}
+.c-high{background:#059669}.c-med{background:#d97706}.c-low{background:#e11d48}
+.chk{display:flex;gap:.5rem;font-size:.8rem;padding:.25rem 0;border-bottom:1px solid var(--line)}.chk i{font-style:normal;font-weight:800;width:1rem}.chk.p i{color:var(--good)}.chk.f i{color:var(--bad)}.chk.w i{color:var(--c1)}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<header class="top"><a class="back" href="../index.html#projects">← Portfolio</a><div class="top-r"><span class="pill">AI Lab</span><button id="themeBtn" class="icon-btn" aria-label="Toggle theme"></button></div></header>
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">Multi-agent systems · Retrieval · Fact checking</span>
+    <h1>Multi-Agent Research Team</h1>
+    <p class="lead">Ask a factual question and five agents hand the work along: one plans, one searches live Wikipedia, one reads and picks the evidence, one checks it, and one writes the cited answer. If the evidence is weak, the critic says so and the answer admits it.</p>
+  </section>
+
+  <div class="card">
+    <div class="row" style="flex-wrap:nowrap"><input id="q" type="text" placeholder="e.g. How does backpropagation work?" autocomplete="off"/><button class="btn primary" id="go">Research it</button></div>
+    <div class="legend" id="ex" style="margin-top:.7rem"></div>
+  </div>
+
+  <div class="lanes" style="margin-top:1.1rem" id="lanes"></div>
+
+  <div class="grid g2">
+    <div class="card"><div class="card-h">Agent messages <b id="status">idle</b></div><div class="tr" id="tr"><span class="small">Ask a question to watch the agents work.</span></div></div>
+    <div>
+      <div class="card"><div class="card-h">Answer <b id="conf"></b></div><div class="ans" id="ans"><span class="small">The cited answer appears here.</span></div></div>
+      <div class="card"><div class="card-h">Critic's checks</div><div id="checks"><span class="small">Waiting.</span></div></div>
+    </div>
+  </div>
+
+  <section class="note">
+    <b>What's real here, and what is not</b>
+    <ul>
+      <li><b>Real:</b> every source is fetched live from Wikipedia's public API when you ask. The planner extracts key terms and builds search queries; the researcher ranks pages; the reader scores each sentence by how well it covers the question terms; the critic verifies that each chosen sentence appears word for word in its source, measures how many of your key terms are actually covered, removes near-duplicate sentences and rates confidence; the writer assembles the answer with numbered citations and links.</li>
+      <li><b>Extractive, not generative:</b> the answer is made only of sentences copied from Wikipedia. The agents cannot reason beyond the text, paraphrase, or combine facts into new claims, which is also why they cannot make things up. When the pages do not cover your question, the critic rates it low and the writer says so instead of padding.</li>
+      <li><b>Limits:</b> Wikipedia only, English, introductions of articles only, and it can be out of date or contested. Questions about current events, opinions or very niche topics will often come back low confidence. This is a rule-based pipeline, not an LLM.</li>
+      <li><b>How well it does, honestly:</b> in my tests it handled definition-style questions (backpropagation, hash tables, TCP and UDP) reasonably, and refused a nonsense question. It struggled with “why is the sky blue?” and “who invented the transistor?”, returning related articles instead of the direct answer, and rated those only medium. Medium means “covers your words”, not “is correct”: always click through to the sources.</li>
+      <li>Nothing you type here is stored or sent anywhere except the Wikipedia queries themselves.</li>
+    </ul>
+  </section>
+  <footer class="foot">Built by Moiz Ahmad · runs in your browser, calls Wikipedia directly, no AI API</footer>
+</main>
+
+<script>
+const { $ } = AI;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const LANES = [['pl', '🧭', 'Planner'], ['re', '🔎', 'Researcher'], ['rd', '📖', 'Reader'], ['cr', '🕵️', 'Critic'], ['wr', '✍️', 'Writer']];
+$('#lanes').innerHTML = LANES.map(([k, i, n]) => `<div class="ln" id="l-${k}"><i>${i}</i><b>${n}</b><span>waiting</span></div>`).join('');
+const lane = (k, st, txt) => { const e = $('#l-' + k); e.className = 'ln ' + st; e.querySelector('span').textContent = txt; };
+function msg(k, html) { const e = $('#tr').querySelector('.small'); if (e) e.remove(); const d = document.createElement('div'); d.className = 'msg'; d.innerHTML = `<span class="w ${k}">${LANES.find(l => l[0] === k)[2]}</span><div>${html}</div>`; $('#tr').appendChild(d); $('#tr').scrollTop = 1e6; }
+const STOP = new Set('a an the of in on at to is are was were what whats how who whom whose when where which why does do did can could would should will i you me my we our it its this that these those be been being as by for from with about between difference differences compare comparison explain tell give me works work mean means define definition exactly really invented invent created discovered use used using vs versus and or if than then'.split(' '));
+const tokens = s => s.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter(t => t && t.length > 1);
+const stem = t => t.replace(/(ing|ed|es|s)$/, '').length >= 3 ? t.replace(/(ing|ed|es|s)$/, '') : t;
+/* ---------- planner ---------- */
+function plan(q) {
+  const clean = q.replace(/[?!.]+$/g, '').trim(), key = tokens(clean).filter(t => !STOP.has(t)), phrase = key.join(' '), subs = [];
+  const diff = /(?:difference(?:s)? between|compare|comparison of|vs\.?|versus)\s+(.+?)\s+(?:and|vs\.?|versus|with|or)\s+(.+)$/i.exec(clean) || /^(.+?)\s+(?:vs\.?|versus)\s+(.+)$/i.exec(clean);
+  if (diff) { const a = tokens(diff[1]).filter(t => !STOP.has(t)).join(' '), b = tokens(diff[2]).filter(t => !STOP.has(t)).join(' '); [a, b, a + ' ' + b].filter(Boolean).forEach(x => subs.push(x)); }
+  else { if (phrase) subs.push(phrase); if (key.length > 2) subs.push(key.slice(0, 2).join(' ')); if (/^(how|why)\b/i.test(clean) && key.length) subs.push(key.join(' ') + ' overview'); }
+  if (!diff && clean.split(/\s+/).length >= 3 && key.length) subs.unshift(clean.toLowerCase());
+  return { key, subs: [...new Set(subs)].slice(0, 3), type: diff ? 'comparison' : /^who\b/i.test(clean) ? 'person' : /^(how|why)\b/i.test(clean) ? 'explanation' : 'definition' };
+}
+/* ---------- researcher ---------- */
+async function wsearch(q) { const r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=4&format=json&origin=*`); if (!r.ok) throw new Error('search HTTP ' + r.status); const d = await r.json(); return d.query.search.map((x, i) => ({ title: x.title, snippet: x.snippet.replace(/<[^>]+>/g, ''), rank: i })); }
+async function wextracts(titles) { const r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&titles=${encodeURIComponent(titles.join('|'))}&format=json&origin=*`); if (!r.ok) throw new Error('extract HTTP ' + r.status); const d = await r.json(); return Object.values(d.query.pages).filter(p => p.extract && p.extract.length > 80 && !/may refer to|disambiguation/i.test(p.extract.slice(0, 200))).map(p => ({ title: p.title, text: p.extract, url: 'https://en.wikipedia.org/wiki/' + encodeURIComponent(p.title.replace(/ /g, '_')) })); }
+/* ---------- reader ---------- */
+function sentences(text) { return text.replace(/\n+/g, ' ').replace(/\s*\([^)]{0,80}\)/g, m => (m.length > 40 ? '' : m)).split(/(?<=[.!?])\s+(?=[A-Z0-9"])/).map(s => s.trim()).filter(s => s.length > 40 && s.length < 420); }
+function read(pages, key) {
+  const all = []; pages.forEach((p, pi) => sentences(p.text).forEach((s, si) => all.push({ s, pi, si, toks: new Set(tokens(s).map(stem)) })));
+  const kstems = key.map(stem), df = new Map(); kstems.forEach(k => df.set(k, all.filter(x => x.toks.has(k)).length));
+  all.forEach(x => { let sc = 0; kstems.forEach(k => { if (x.toks.has(k)) sc += 1 / (1 + 0.15 * df.get(k)); }); sc *= 1 / Math.pow(x.s.length / 120, 0.2); if (x.si === 0) sc += 0.35; if (x.si === 1) sc += 0.1; if (key.length > 1 && x.s.toLowerCase().includes(key.slice(0, 2).join(' '))) sc += 0.3; x.score = sc; });
+  const picked = []; pages.forEach((p, pi) => all.filter(x => x.pi === pi).sort((a, b) => b.score - a.score).slice(0, 3).forEach(x => picked.push(x))); return { picked: picked.sort((a, b) => b.score - a.score).slice(0, 7), total: all.length };
+}
+/* ---------- critic ---------- */
+const jac = (a, b) => { let i = 0; a.forEach(x => b.has(x) && i++); return i / (a.size + b.size - i || 1); };
+function critique(picked, pages, key) {
+  const checks = [], kept = []; let dropped = 0;
+  picked.forEach(x => { if (!pages[x.pi].text.replace(/\n+/g, ' ').includes(x.s.replace(/\s+/g, ' ').slice(0, 60))) { dropped++; return; } if (x.score < 0.5) { dropped++; return; } if (kept.some(k => jac(k.toks, x.toks) > 0.6)) { dropped++; return; } kept.push(x); });
+  const kstems = key.map(stem), covered = kstems.filter(k => kept.some(x => x.toks.has(k))), cov = kstems.length ? covered.length / kstems.length : 0, srcs = new Set(kept.map(x => x.pi)).size;
+  checks.push([kept.length ? 'p' : 'f', `${kept.length} sentence${kept.length === 1 ? '' : 's'} kept, ${dropped} dropped (weak match, duplicate, or not found verbatim in the source).`]);
+  checks.push([kept.every(x => pages[x.pi].text.replace(/\s+/g, ' ').includes(x.s.replace(/\s+/g, ' ').slice(0, 40))) && kept.length ? 'p' : 'f', 'Every kept sentence was found word for word in its source page.']);
+  checks.push([cov >= 0.8 ? 'p' : cov >= 0.5 ? 'w' : 'f', `Coverage of your key terms: ${Math.round(cov * 100)}%${cov < 1 ? ' (missing: ' + key.filter((k, i) => !covered.includes(kstems[i])).map(esc).join(', ') + ')' : ''}.`]);
+  checks.push([srcs >= 2 ? 'p' : 'w', srcs >= 2 ? `Evidence comes from ${srcs} different articles.` : `Evidence comes from only ${srcs} article, so there is no cross-check.`]);
+  const kset = new Set(key), extra = [...new Set(kept.map(x => x.pi))].map(pi => pages[pi].title).filter(t => tokens(t).some(w => !STOP.has(w) && !kset.has(w) && !kset.has(stem(w))));
+  if (extra.length) checks.push(['w', `Some cited articles may be about related but different things (${extra.slice(0, 3).map(esc).join('; ')}). Check they match the meaning you intended.`]);
+  let level = kept.length && cov >= 0.8 && srcs >= 2 ? 'high' : kept.length && cov >= 0.5 ? 'med' : 'low'; if (level === 'high' && extra.length) level = 'med'; return { kept: kept.sort((a, b) => a.pi - b.pi || a.si - b.si), checks, level, cov };
+}
+/* ---------- orchestrator ---------- */
+async function research(q) {
+  $('#tr').innerHTML = ''; $('#ans').innerHTML = '<span class="small">Working…</span>'; $('#checks').innerHTML = '<span class="small">Waiting.</span>'; $('#conf').textContent = ''; LANES.forEach(([k]) => lane(k, '', 'waiting')); $('#status').textContent = 'working…';
+  lane('pl', 'run', 'planning'); await sleep(250); const P = plan(q); msg('pl', `Question type: <b>${P.type}</b>. Key terms: ${P.key.length ? P.key.map(k => `<code>${esc(k)}</code>`).join(' ') : '<i>none found</i>'}. Search queries: ${P.subs.map(s => `<code>${esc(s)}</code>`).join(', ') || '<i>none</i>'}.`);
+  if (!P.subs.length) { lane('pl', 'fail', 'no key terms'); msg('wr', 'I could not find any searchable terms in that question.'); $('#ans').innerHTML = 'Please ask a factual question with a clear subject.'; $('#status').textContent = 'stopped'; return; }
+  lane('pl', 'done', P.subs.length + ' queries'); lane('re', 'run', 'searching'); let cands = new Map();
+  try { for (const [si, s] of P.subs.entries()) { const t0 = performance.now(), r = await wsearch(s); msg('re', `Searched Wikipedia for <code>${esc(s)}</code>: ${r.length} result${r.length === 1 ? '' : 's'} <span class="small">(${Math.round(performance.now() - t0)} ms)</span>${r.length ? ': ' + r.map(x => esc(x.title)).join(', ') : ''}`); r.forEach(x => { const prev = cands.get(x.title); const tt = new Set(tokens(x.title + ' ' + x.snippet).map(stem)), ov = P.key.map(stem).filter(k => tt.has(k)).length / (P.key.length || 1); const sc = ov * 2 + (4 - x.rank) * (si === 0 && P.subs.length > 1 && s.split(' ').length >= 3 ? 0.6 : 0.2) + (prev ? prev.sc + 0.5 : 0); cands.set(x.title, { title: x.title, sc }); }); } } catch (e) { lane('re', 'fail', 'network error'); msg('re', `Search failed: ${esc(e.message)}. Check your connection and try again.`); $('#ans').innerHTML = 'I could not reach Wikipedia, so I cannot research this right now.'; $('#status').textContent = 'failed'; return; }
+  const top = [...cands.values()].filter(c => !/\(disambiguation\)/.test(c.title)).sort((a, b) => b.sc - a.sc).slice(0, 4);
+  if (!top.length) { lane('re', 'fail', 'nothing found'); msg('re', 'No Wikipedia articles matched.'); lane('wr', 'run', 'writing'); msg('wr', 'Nothing to cite.'); lane('wr', 'fail', 'no evidence'); $('#ans').innerHTML = `<span class="conf c-low">low confidence</span><p>I found no Wikipedia articles for this question, so I cannot answer it. I will not guess.</p>`; $('#checks').innerHTML = '<div class="chk f"><i>✕</i><span>No sources found.</span></div>'; $('#status').textContent = 'finished'; return; }
+  let pages; try { pages = await wextracts(top.map(t => t.title)); } catch (e) { lane('re', 'fail', 'network error'); msg('re', `Fetching articles failed: ${esc(e.message)}.`); $('#status').textContent = 'failed'; return; }
+  pages.sort((a, b) => top.findIndex(t => t.title === a.title) - top.findIndex(t => t.title === b.title)); msg('re', `Fetched the introductions of ${pages.length} article${pages.length === 1 ? '' : 's'}: ${pages.map(p => esc(p.title)).join(', ')}.`); lane('re', 'done', pages.length + ' articles'); lane('rd', 'run', 'reading'); await sleep(300);
+  const R = read(pages, P.key); msg('rd', `Read ${R.total} sentences and shortlisted the ${R.picked.length} that best cover the key terms (best score ${R.picked[0] ? R.picked[0].score.toFixed(2) : 'n/a'}).`); lane('rd', 'done', R.picked.length + ' sentences'); lane('cr', 'run', 'checking'); await sleep(300);
+  const C = critique(R.picked, pages, P.key); msg('cr', `Confidence: <b>${C.level === 'high' ? 'high' : C.level === 'med' ? 'medium' : 'low'}</b>. ${C.checks.map(c => (c[0] === 'p' ? '✓ ' : c[0] === 'w' ? '! ' : '✕ ') + c[1]).join(' ')}`); lane('cr', C.level === 'low' ? 'fail' : 'done', C.level + ' confidence'); lane('wr', 'run', 'writing'); await sleep(300);
+  $('#checks').innerHTML = C.checks.map(([s, t]) => `<div class="chk ${s}"><i>${s === 'p' ? '✓' : s === 'w' ? '!' : '✕'}</i><span>${t}</span></div>`).join('');
+  const used = [...new Set(C.kept.map(x => x.pi))], num = pi => used.indexOf(pi) + 1;
+  $('#conf').innerHTML = `<span class="conf c-${C.level}">${C.level === 'med' ? 'medium' : C.level} confidence</span>`;
+  if (!C.kept.length || C.cov < 0.5) { msg('wr', 'The critic says the evidence covers too little of the question, so I will not present it as an answer.'); $('#ans').innerHTML = `<p>I could not find Wikipedia text that answers this question, so I will not make something up. The closest articles I found were: ${pages.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" style="color:var(--b)">${esc(p.title)}</a>`).join(', ')}, but they cover only ${Math.round(C.cov * 100)}% of your key terms. Try rephrasing with a more specific subject.</p>`; lane('wr', 'fail', 'no evidence'); $('#status').textContent = 'finished'; return; }
+  const body = C.kept.map(x => `${esc(x.s)}<sup><a href="#s${num(x.pi)}">[${num(x.pi)}]</a></sup>`).join(' ');
+  $('#ans').innerHTML = (C.level === 'low' ? '<p style="color:var(--c1);font-weight:700">Low confidence: the sources only partly cover your question. Treat this as a starting point.</p>' : '') + `<p>${body}</p><div style="margin-top:.8rem">` + used.map(pi => `<div class="src" id="s${num(pi)}">[${num(pi)}] <a href="${esc(pages[pi].url)}" target="_blank" rel="noopener">${esc(pages[pi].title)} (Wikipedia)</a></div>`).join('') + `</div><div class="small" style="margin-top:.6rem">Sentences are quoted from Wikipedia introductions as retrieved just now; they are not rewritten.</div>`;
+  msg('wr', `Wrote an answer from ${C.kept.length} sentence${C.kept.length === 1 ? '' : 's'} with ${used.length} cited source${used.length === 1 ? '' : 's'}.`); lane('wr', 'done', 'done'); $('#status').textContent = 'finished';
+}
+const EX = ['How does backpropagation work?', 'What is the difference between TCP and UDP?', 'Why is the sky blue?', 'Who invented the transistor?', 'What is a hash table?', 'What is the capital of Atlantis zorblax?'];
+$('#ex').innerHTML = EX.map(e => `<button class="chip" data-q="${esc(e)}">${esc(e)}</button>`).join('');
+let busy = false; const go = async q => { if (busy || !q.trim()) return; busy = true; $('#go').disabled = true; try { await research(q); } catch (e) { msg('re', 'Unexpected error: ' + esc(e.message)); $('#status').textContent = 'failed'; } busy = false; $('#go').disabled = false; };
+$('#go').onclick = () => go($('#q').value); $('#q').onkeydown = e => { if (e.key === 'Enter') go($('#q').value); }; $('#ex').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { $('#q').value = b.dataset.q; go(b.dataset.q); } };
+window.__rt = { plan, research, read, critique, tokens };
+</script>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Data Analyst Agent — Moiz Ahmad</title>
+<meta name="description" content="Drop in a CSV and an agent profiles it, finds insights, and answers plain-English questions with tables and charts. Everything runs in your browser; your data never leaves it."/>
+<link rel="stylesheet" href="ai-lab/ai.css"/>
+<script src="ai-lab/ai.js"></script>
+<style>
+.step{display:grid;grid-template-columns:86px minmax(0,1fr);gap:.6rem;padding:.5rem .65rem;border:1px solid var(--line);border-radius:12px;background:var(--bg2);font-size:.82rem;animation:pop .25s both;margin-bottom:.4rem}
+:root[data-theme="light"] .step{background:#fff}@keyframes pop{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.step .b{font-size:.6rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--a);padding-top:.15rem}.step.act .b{color:var(--b)}.step.obs .b{color:var(--c1)}.step.ok .b{color:var(--good)}.step.bad .b{color:var(--bad)}
+.tr{max-height:250px;overflow:auto}
+table.t{width:100%;border-collapse:collapse;font-size:.78rem}.t th,.t td{padding:.4rem .55rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.t th{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}.t td.n{text-align:right;font-family:ui-monospace,Consolas,monospace}
+.wrapx{overflow:auto;max-height:300px}
+.ins{display:flex;gap:.55rem;font-size:.84rem;padding:.45rem 0;border-bottom:1px solid var(--line)}.ins i{font-style:normal}
+.tag3{font-size:.62rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:.1rem .5rem;border-radius:99px;color:#fff}
+.tn{background:#6d3df0}.tc{background:#0891b2}.td{background:#d97706}.tt{background:#64748b}
+textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:.74rem}
+.ans{font-size:.9rem;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<header class="top"><a class="back" href="../index.html#projects">← Portfolio</a><div class="top-r"><span class="pill">AI Lab</span><button id="themeBtn" class="icon-btn" aria-label="Toggle theme"></button></div></header>
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">Agentic AI · Data analysis · Business intelligence</span>
+    <h1>Data Analyst Agent</h1>
+    <p class="lead">Give the agent a spreadsheet and it does what a junior analyst would: checks the data quality, works out what each column is, reports the notable patterns, and then answers your questions in plain English with a table and a chart. Your file is read in the browser and never uploaded.</p>
+  </section>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-h">Your data</div>
+      <div class="row"><button class="btn primary" id="sample">Load sample sales data</button><label class="btn" style="cursor:pointer">Upload CSV<input type="file" id="file" accept=".csv,text/csv" hidden/></label></div>
+      <div class="field" style="margin-top:.8rem"><textarea id="paste" placeholder="…or paste CSV text here (first row = column names), then click Analyse pasted data"></textarea></div>
+      <button class="btn" id="go">Analyse pasted data</button>
+      <div class="card-h" style="margin-top:1rem">Agent trace <b id="status">idle</b></div><div class="tr" id="tr"><span class="small">Load data to start.</span></div>
+    </div>
+    <div>
+      <div class="card"><div class="card-h">Dataset <b id="shape"></b></div><div class="wrapx" id="schema"><span class="small">No data yet.</span></div></div>
+      <div class="card"><div class="card-h">Insights the agent found</div><div id="ins"><span class="small">After loading data.</span></div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1.1rem" id="qa" hidden>
+    <div class="card-h">Ask a question <b>plain English</b></div>
+    <div class="row" style="flex-wrap:nowrap"><input id="q" type="text" placeholder="e.g. total revenue by region" autocomplete="off"/><button class="btn primary" id="ask">Ask</button></div>
+    <div class="legend" id="sug" style="margin-top:.7rem"></div>
+    <div class="grid g2" style="margin-top:1rem"><div><div class="ans" id="ans"></div><div class="wrapx" id="res" style="margin-top:.6rem"></div></div><canvas id="ch" class="cv" style="aspect-ratio:16/10"></canvas></div>
+  </div>
+
+  <section class="note">
+    <b>What's real here, and what is not</b>
+    <ul>
+      <li><b>Real:</b> a CSV parser that handles quotes and commas, automatic column typing (number, date, category, text), missing-value counts, summary statistics, outlier detection (IQR rule), Pearson correlations, a least-squares trend over time, and group-by aggregation (sum, average, count, max, min) with ranked tables and charts. All of it runs in your browser: nothing is uploaded.</li>
+      <li><b>Honest about the questions:</b> it understands questions of the shapes shown in the suggestions (totals, averages, counts, top N, trends, correlations, “how many rows”). It matches your words to column names, including partial matches, and says when it cannot tell which column you mean. It is a rule parser, not an LLM, so unusual phrasing will fail, and it tells you so rather than guessing.</li>
+      <li><b>Not magic:</b> correlation is not causation, and an “outlier” is only a number far from the rest, not necessarily an error. The sample data is randomly generated for the demo, not real sales.</li>
+    </ul>
+  </section>
+  <footer class="foot">Built by Moiz Ahmad · runs entirely in your browser, no AI API, no upload</footer>
+</main>
+
+<script>
+const { $ } = AI;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let D = null; // { cols:[{name,type,vals,...}], n }
+/* ---------- parsing ---------- */
+function parseCSV(text) { const rows = []; let row = [], f = '', q = false; const t = text.replace(/\r\n?/g, '\n'); for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; } else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else f += c; } if (f.length || row.length) { row.push(f); rows.push(row); } return rows.filter(r => r.some(x => x.trim() !== '')); }
+const isNum = s => s !== '' && !isNaN(+s.replace(/[$,%\s]/g, '')) && /\d/.test(s);
+const toNum = s => +s.replace(/[$,%\s]/g, '');
+const isDate = s => /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}$/.test(s);
+const toDate = s => { const m = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/.exec(s); return m ? new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]).getTime() : new Date(s).getTime(); };
+function build(rows) {
+  const head = rows[0].map((h, i) => (h.trim() || 'column' + (i + 1))), body = rows.slice(1), n = body.length;
+  const cols = head.map((name, j) => { const raw = body.map(r => (r[j] ?? '').trim()), filled = raw.filter(x => x !== ''), miss = n - filled.length; let type = 'text';
+    if (filled.length && filled.every(isNum)) type = 'number'; else if (filled.length && filled.filter(isDate).length / filled.length > 0.9) type = 'date'; else { const u = new Set(filled).size; if (u <= Math.max(12, filled.length * 0.2)) type = 'category'; }
+    const vals = raw.map(x => (x === '' ? null : type === 'number' ? toNum(x) : type === 'date' ? toDate(x) : x)); return { name, type, vals, miss, raw }; });
+  cols.forEach(c => { if (c.type === 'number') { const v = c.vals.filter(x => x !== null).sort((a, b) => a - b); const q = p => v[Math.min(v.length - 1, Math.floor(p * (v.length - 1)))]; c.min = v[0]; c.max = v[v.length - 1]; c.mean = v.reduce((a, b) => a + b, 0) / v.length; c.med = q(0.5); c.q1 = q(0.25); c.q3 = q(0.75); const iqr = c.q3 - c.q1; c.out = v.filter(x => x < c.q1 - 1.5 * iqr || x > c.q3 + 1.5 * iqr).length; c.sd = Math.sqrt(v.reduce((a, b) => a + (b - c.mean) ** 2, 0) / v.length); } c.uniq = new Set(c.vals.filter(x => x !== null)).size; });
+  return { cols, n };
+}
+/* ---------- stats helpers ---------- */
+const fmt = v => (typeof v === 'number' ? (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : +v.toFixed(2).replace(/\.00$/, '')).toString() : v);
+function corr(a, b) { const p = []; for (let i = 0; i < a.length; i++) if (a[i] !== null && b[i] !== null) p.push([a[i], b[i]]); if (p.length < 5) return null; const mx = p.reduce((s, x) => s + x[0], 0) / p.length, my = p.reduce((s, x) => s + x[1], 0) / p.length; let sxy = 0, sx = 0, sy = 0; p.forEach(([x, y]) => { sxy += (x - mx) * (y - my); sx += (x - mx) ** 2; sy += (y - my) ** 2; }); return sx && sy ? sxy / Math.sqrt(sx * sy) : null; }
+function agg(cat, val, fn) { const g = new Map(); const ci = D.cols.indexOf(cat), vi = val ? D.cols.indexOf(val) : -1; for (let i = 0; i < D.n; i++) { const k = cat.vals[i]; if (k === null) continue; const key = cat.type === 'date' ? new Date(k).toISOString().slice(0, 7) : k; const o = g.get(key) || { n: 0, s: 0, mx: -Infinity, mn: Infinity }; o.n++; if (val && val.vals[i] !== null) { o.s += val.vals[i]; o.mx = Math.max(o.mx, val.vals[i]); o.mn = Math.min(o.mn, val.vals[i]); o.c = (o.c || 0) + 1; } g.set(key, o); }
+  void ci; void vi; return [...g].map(([k, o]) => ({ k, v: fn === 'count' ? o.n : fn === 'sum' ? o.s : fn === 'avg' ? (o.c ? o.s / o.c : 0) : fn === 'max' ? o.mx : o.mn })); }
+/* ---------- trace ---------- */
+function step(c, b, h) { const e = $('#tr').querySelector('.small'); if (e) e.remove(); const d = document.createElement('div'); d.className = 'step ' + c; d.innerHTML = `<span class="b">${b}</span><div>${h}</div>`; $('#tr').appendChild(d); $('#tr').scrollTop = 1e6; }
+/* ---------- analysis ---------- */
+async function analyse(text, label) {
+  $('#tr').innerHTML = ''; $('#status').textContent = 'working…'; $('#qa').hidden = true;
+  step('', 'Thought', `Goal: understand ${esc(label)} and report anything worth knowing. First I parse the file, then profile each column.`); await sleep(250);
+  let rows; try { rows = parseCSV(text); } catch (e) { step('bad', 'Error', 'Could not parse that as CSV.'); return; }
+  if (rows.length < 3 || rows[0].length < 2) { step('bad', 'Stop', 'I need a header row and at least two data rows with at least two columns.'); $('#status').textContent = 'stopped'; return; }
+  step('act', 'Action', '<code>parse_csv</code>'); D = build(rows.slice(0, 20001)); step('obs', 'Observation', `${D.n.toLocaleString()} rows × ${D.cols.length} columns${rows.length > 20001 ? ' (first 20,000 rows only)' : ''}.`); await sleep(250);
+  step('act', 'Action', '<code>profile_columns</code>'); const t = c => D.cols.filter(x => x.type === c).length; step('obs', 'Observation', `${t('number')} numeric, ${t('category')} categorical, ${t('date')} date, ${t('text')} free-text columns. ${D.cols.reduce((a, c) => a + c.miss, 0)} missing values in total.`); await sleep(250);
+  drawSchema(); const ins = insights(); step('act', 'Action', '<code>find_insights</code> (correlations, trends, outliers, data quality)'); await sleep(250); step('obs', 'Observation', `${ins.length} notable finding${ins.length === 1 ? '' : 's'}.`);
+  $('#ins').innerHTML = ins.length ? ins.map(i => `<div class="ins"><i>${i.i}</i><span>${i.t}</span></div>`).join('') : '<span class="small">Nothing stands out. That can be a finding too.</span>';
+  step('ok', 'Done', 'Profile complete. Ask me questions below.'); $('#status').textContent = 'finished'; $('#qa').hidden = false; suggestions();
+}
+function drawSchema() { $('#shape').textContent = `${D.n} rows × ${D.cols.length} columns`; $('#schema').innerHTML = '<table class="t"><tr><th>Column</th><th>Type</th><th>Missing</th><th>Unique</th><th>Summary</th></tr>' + D.cols.map(c => `<tr><td>${esc(c.name)}</td><td><span class="tag3 t${c.type[0] === 'n' ? 'n' : c.type[0] === 'c' ? 'c' : c.type[0] === 'd' ? 'd' : 't'}">${c.type}</span></td><td class="n">${c.miss}</td><td class="n">${c.uniq}</td><td>${c.type === 'number' ? `min ${fmt(c.min)} · median ${fmt(c.med)} · mean ${fmt(c.mean)} · max ${fmt(c.max)}` : c.type === 'date' ? `${new Date(Math.min(...c.vals.filter(x => x))).toISOString().slice(0, 10)} → ${new Date(Math.max(...c.vals.filter(x => x))).toISOString().slice(0, 10)}` : c.type === 'category' ? esc([...new Set(c.vals.filter(x => x !== null))].slice(0, 4).join(', ')) + (c.uniq > 4 ? '…' : '') : 'text'}</td></tr>`).join('') + '</table>'; }
+function insights() {
+  const out = [], num = D.cols.filter(c => c.type === 'number'), cat = D.cols.filter(c => c.type === 'category'), dt = D.cols.find(c => c.type === 'date');
+  const miss = D.cols.filter(c => c.miss / D.n > 0.05); if (miss.length) out.push({ i: '⚠️', t: `Missing data: ${miss.map(c => `<b>${esc(c.name)}</b> (${Math.round(100 * c.miss / D.n)}%)`).join(', ')}. Averages for these ignore the blanks.` });
+  num.forEach(c => { if (c.out) out.push({ i: '🔎', t: `<b>${esc(c.name)}</b> has ${c.out} outlier${c.out > 1 ? 's' : ''} (beyond 1.5× the interquartile range). Worth checking for entry errors or genuine spikes.` }); });
+  let best = null; for (let i = 0; i < num.length; i++) for (let j = i + 1; j < num.length; j++) { const r = corr(num[i].vals, num[j].vals); if (r !== null && (!best || Math.abs(r) > Math.abs(best.r))) best = { a: num[i], b: num[j], r }; }
+  if (best && Math.abs(best.r) >= 0.5) out.push({ i: '🔗', t: `<b>${esc(best.a.name)}</b> and <b>${esc(best.b.name)}</b> move ${best.r > 0 ? 'together' : 'in opposite directions'} (correlation ${best.r.toFixed(2)}). Correlation alone does not show cause.` });
+  if (cat.length && num.length) { const c = cat.find(x => x.uniq >= 2 && x.uniq <= 12), v = num.find(x => /revenue|sales|profit|amount|total/i.test(x.name)) || num.find(x => /price|cost/i.test(x.name)) || num[num.length - 1]; if (c) { const g = agg(c, v, 'sum').sort((a, b) => b.v - a.v), tot = g.reduce((s, x) => s + x.v, 0); if (g.length > 1 && tot > 0) out.push({ i: '🏆', t: `Top <b>${esc(c.name)}</b> by total ${esc(v.name)} is <b>${esc(g[0].k)}</b> (${Math.round(100 * g[0].v / tot)}% of the total); the lowest is <b>${esc(g[g.length - 1].k)}</b> (${Math.round(100 * g[g.length - 1].v / tot)}%).` }); } }
+  if (dt && num.length) { const v = num.find(x => /revenue|sales|amount|total|units/i.test(x.name)) || num[0], g = agg(dt, v, 'sum').sort((a, b) => (a.k < b.k ? -1 : 1)); if (g.length >= 4) { const xs = g.map((_, i) => i), r = corr(xs, g.map(x => x.v)); const n = g.length, mx = (n - 1) / 2, my = g.reduce((s, x) => s + x.v, 0) / n; let sxy = 0, sxx = 0; g.forEach((x, i) => { sxy += (i - mx) * (x.v - my); sxx += (i - mx) ** 2; }); const slope = sxy / sxx; out.push({ i: slope >= 0 ? '📈' : '📉', t: `Monthly <b>${esc(v.name)}</b> trends ${slope >= 0 ? 'up' : 'down'} by about ${fmt(Math.abs(slope))} per month (${Math.round(100 * Math.abs(slope) / (my || 1))}% of the average month, fit strength r=${r ? r.toFixed(2) : 'n/a'}).` }); } }
+  const dup = D.n - new Set(Array.from({ length: D.n }, (_, i) => D.cols.map(c => c.raw[i]).join('\u0001'))).size; if (dup) out.push({ i: '♻️', t: `${dup} duplicate row${dup > 1 ? 's' : ''} found.` });
+  return out;
+}
+/* ---------- question answering ---------- */
+const STOPQ = new Set('the a an of by per for in on at to is are what which how show me tell give total sum average avg mean count number top highest lowest best worst biggest most least max maximum min minimum and each over time trend between correlation correlate relationship'.split(' '));
+function findCol(text, types) { const t = text.toLowerCase(); let best = null, bs = 0; D.cols.forEach(c => { if (types && !types.includes(c.type)) return; const n = c.name.toLowerCase(), parts = n.split(/[\s_\-]+/); let s = 0; if (t.includes(n)) s = 3 + n.length / 20; else parts.forEach(p => { if (p.length > 2 && (t.includes(p) || t.includes(p.replace(/s$/, '')))) s += 1; }); if (s > bs) { bs = s; best = c; } }); return best; }
+function answer(q) {
+  const t = q.toLowerCase().replace(/[?!.]/g, '').trim(); if (!t) return null;
+  if (/how many (rows|records|entries|lines)/.test(t)) return { text: `The dataset has <b>${D.n.toLocaleString()}</b> rows and <b>${D.cols.length}</b> columns.`, trace: 'count_rows' };
+  const nums = D.cols.filter(c => c.type === 'number');
+  const m = /(?:correlat\w*|relationship|related)\s+(?:between\s+)?(.+?)\s+(?:and|with|vs\.?|versus)\s+(.+)$/.exec(t); if (m) { const a = findCol(m[1], ['number']), b = findCol(m[2], ['number']); if (!a || !b || a === b) return { text: 'Which two numeric columns? Numeric columns are: ' + nums.map(c => esc(c.name)).join(', ') + '.', trace: 'ambiguous' }; const r = corr(a.vals, b.vals); const s = Math.abs(r) > 0.7 ? 'strong' : Math.abs(r) > 0.4 ? 'moderate' : 'weak'; return { text: `Correlation between <b>${esc(a.name)}</b> and <b>${esc(b.name)}</b> is <b>${r.toFixed(2)}</b>: a ${s} ${r > 0 ? 'positive' : 'negative'} relationship. This does not prove one causes the other.`, scatter: [a, b], trace: 'pearson' }; }
+  let fn = /\b(average|avg|mean)\b/.test(t) ? 'avg' : /\b(count|number of|how many)\b/.test(t) ? 'count' : /\b(max|maximum|highest value|largest)\b/.test(t) ? 'max' : /\b(min|minimum|lowest value|smallest)\b/.test(t) ? 'min' : 'sum';
+  const topN = /\btop\s+(\d+)/.exec(t), asc = /\b(lowest|worst|least|bottom|smallest)\b/.test(t), by = /\b(?:by|per|for each|across|grouped by)\s+(.+)$/.exec(t), trend = /\b(trend|over time|by month|monthly|per month)\b/.test(t);
+  const left = by ? t.slice(0, by.index) : t; let val = findCol(left, ['number']), grp = by ? findCol(by[1], ['category', 'text', 'date']) : null;
+  if (trend) { const dt = D.cols.find(c => c.type === 'date'); if (!dt) return { text: 'There is no date column, so I cannot show a trend over time.', trace: 'no_date' }; val = val || nums.find(c => /revenue|sales|amount|total|units/i.test(c.name)) || nums[0]; const g = agg(dt, val, fn === 'count' ? 'count' : fn).sort((a, b) => (a.k < b.k ? -1 : 1)); return { text: `Monthly <b>${fn === 'sum' ? 'total' : fn === 'avg' ? 'average' : fn}</b> of <b>${esc(val.name)}</b> across ${g.length} months.`, rows: g, line: true, label: val.name, trace: `group_by_month(${fn})` }; }
+  if (by && !val) { const bv = findCol(by[1], ['number']); if (bv) { val = bv; grp = findCol(left, ['category', 'text', 'date']); } }
+  if (!grp) grp = findCol(left.replace(val ? val.name.toLowerCase() : '', ''), ['category']); if (!grp && by) return { text: `I could not match “${esc(by[1])}” to a column. Categories I can group by: ${D.cols.filter(c => c.type === 'category').map(c => esc(c.name)).join(', ') || 'none'}.`, trace: 'ambiguous' };
+  if (!grp) { if (val && /^(what is|whats|show|total|average|avg|mean|max|min)/.test(t)) { const v = val.vals.filter(x => x !== null); const r = fn === 'sum' ? v.reduce((a, b) => a + b, 0) : fn === 'avg' ? val.mean : fn === 'max' ? val.max : fn === 'min' ? val.min : v.length; return { text: `${fn === 'sum' ? 'Total' : fn === 'avg' ? 'Average' : fn === 'max' ? 'Maximum' : fn === 'min' ? 'Minimum' : 'Count of'} <b>${esc(val.name)}</b>: <b>${fmt(r)}</b>.`, trace: `aggregate(${fn})` }; } return null; }
+  if (!val && fn !== 'count') { val = nums.find(c => /revenue|sales|amount|total|units/i.test(c.name)) || nums[0]; if (!val) fn = 'count'; }
+  let g = agg(grp, val, fn).sort((a, b) => (asc ? a.v - b.v : b.v - a.v)); if (topN || /\b(top|highest|best|biggest|most|lowest|worst|least)\b/.test(t)) g = g.slice(0, topN ? +topN[1] : 5);
+  return { text: `<b>${fn === 'sum' ? 'Total' : fn === 'avg' ? 'Average' : fn === 'count' ? 'Count' : fn[0].toUpperCase() + fn.slice(1)}</b>${val && fn !== 'count' ? ' of <b>' + esc(val.name) + '</b>' : ''} by <b>${esc(grp.name)}</b>${g.length ? `. ${asc ? 'Lowest' : 'Leader'}: <b>${esc(g[0].k)}</b> (${fmt(g[0].v)}).` : '.'}`, rows: g, label: val ? val.name : 'count', trace: `group_by(${grp.name}).${fn}(${val ? val.name : '*'})` };
+}
+function ask(q) {
+  if (!D || !q.trim()) return; step('', 'Thought', `Question: “${esc(q)}”. Matching words to columns and picking an aggregation.`);
+  let r; try { r = answer(q); } catch (e) { r = null; }
+  if (!r) { step('bad', 'Stop', 'I could not turn that into an analysis. I understand questions like “total revenue by region”, “average price by product”, “top 3 products by units”, “revenue trend over time”, “correlation between price and units”.'); $('#ans').innerHTML = 'I could not understand that question. Try one of the suggestions.'; $('#res').innerHTML = ''; clearChart(); return; }
+  step('act', 'Action', `<code>${esc(r.trace)}</code>`); step('ok', 'Answer', r.text); $('#ans').innerHTML = r.text;
+  $('#res').innerHTML = r.rows ? '<table class="t"><tr><th>' + (r.line ? 'Month' : 'Group') + '</th><th>' + esc(r.label) + '</th></tr>' + r.rows.slice(0, 60).map(x => `<tr><td>${esc(x.k)}</td><td class="n">${fmt(x.v)}</td></tr>`).join('') + '</table>' : '';
+  if (r.rows) chart(r.rows, r.line); else if (r.scatter) scatter(...r.scatter); else clearChart();
+}
+const cv = $('#ch'); let lastDraw = null;
+AI.fit(cv, () => lastDraw && lastDraw());
+function clearChart() { lastDraw = () => { const c = cv.getContext('2d'); c.clearRect(0, 0, cv._w, cv._h); }; lastDraw(); }
+function chart(rows, line) { lastDraw = () => { const ctx = cv.getContext('2d'), w = cv._w, h = cv._h; if (!w) return; ctx.clearRect(0, 0, w, h); const pad = { l: 52, r: 10, t: 12, b: 38 }, vals = rows.map(r => r.v), mx = Math.max(...vals, 0), mn = Math.min(...vals, 0), rng = mx - mn || 1; const X = i => pad.l + (i + 0.5) * ((w - pad.l - pad.r) / rows.length), Y = v => pad.t + (1 - (v - mn) / rng) * (h - pad.t - pad.b); ctx.font = '11px ui-monospace,Consolas,monospace'; ctx.fillStyle = AI.css('--muted'); ctx.strokeStyle = AI.css('--line2'); for (let k = 0; k <= 3; k++) { const v = mn + (rng * k) / 3, y = Y(v); ctx.globalAlpha = .5; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillText(fmt(v), 2, y + 4); }
+  if (line) { ctx.strokeStyle = AI.css('--b'); ctx.lineWidth = 2.5; ctx.beginPath(); rows.forEach((r, i) => (i ? ctx.lineTo(X(i), Y(r.v)) : ctx.moveTo(X(i), Y(r.v)))); ctx.stroke(); ctx.fillStyle = AI.css('--b'); rows.forEach((r, i) => { ctx.beginPath(); ctx.arc(X(i), Y(r.v), 3, 0, 6.3); ctx.fill(); }); } else { const bw = Math.min(46, (w - pad.l - pad.r) / rows.length * 0.65); rows.forEach((r, i) => { ctx.fillStyle = i === 0 ? AI.css('--c1') : AI.css('--a'); const y = Y(Math.max(r.v, 0)), y0 = Y(0); ctx.fillRect(X(i) - bw / 2, Math.min(y, y0), bw, Math.abs(y0 - y) || 1); }); }
+  ctx.fillStyle = AI.css('--muted'); const step_ = Math.ceil(rows.length / 8); rows.forEach((r, i) => { if (i % step_) return; ctx.save(); ctx.translate(X(i), h - 8); ctx.rotate(rows.length > 6 ? -0.5 : 0); ctx.textAlign = rows.length > 6 ? 'right' : 'center'; ctx.fillText(String(r.k).slice(0, 12), 0, 0); ctx.restore(); }); }; lastDraw(); }
+function scatter(a, b) { lastDraw = () => { const ctx = cv.getContext('2d'), w = cv._w, h = cv._h; if (!w) return; ctx.clearRect(0, 0, w, h); const pad = 38, px = a.vals, py = b.vals, X = v => pad + ((v - a.min) / (a.max - a.min || 1)) * (w - pad - 10), Y = v => h - pad - ((v - b.min) / (b.max - b.min || 1)) * (h - pad - 10); ctx.globalAlpha = .55; ctx.fillStyle = AI.css('--a'); const stepN = Math.max(1, Math.floor(D.n / 1500)); for (let i = 0; i < D.n; i += stepN) if (px[i] !== null && py[i] !== null) { ctx.beginPath(); ctx.arc(X(px[i]), Y(py[i]), 2.5, 0, 6.3); ctx.fill(); } ctx.globalAlpha = 1; ctx.fillStyle = AI.css('--muted'); ctx.font = '11px ui-monospace,Consolas,monospace'; ctx.fillText(a.name + ' →', w - pad - 80, h - 8); ctx.save(); ctx.translate(12, pad + 60); ctx.rotate(-Math.PI / 2); ctx.fillText(b.name + ' →', 0, 0); ctx.restore(); }; lastDraw(); }
+function suggestions() { const num = D.cols.filter(c => c.type === 'number'), cat = D.cols.filter(c => c.type === 'category'), dt = D.cols.find(c => c.type === 'date'); const v = (num.find(c => /revenue|sales|amount|total/i.test(c.name)) || num[0] || {}).name, c = (cat[0] || {}).name, c2 = (cat[1] || {}).name; const s = ['How many rows are there']; if (v && c) { s.push(`Total ${v} by ${c}`, `Average ${v} by ${c}`, `Top 3 ${c} by ${v}`); } if (v && c2) s.push(`Total ${v} by ${c2}`); if (v && dt) s.push(`${v} trend over time`); if (num.length > 1) s.push(`Correlation between ${num[0].name} and ${num[1].name}`); $('#sug').innerHTML = s.map(x => `<button class="chip" data-q="${esc(x)}">${esc(x)}</button>`).join(''); }
+/* ---------- sample data & wiring ---------- */
+function sample() { let seed = 42; const r = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296); const regions = ['North', 'South', 'East', 'West'], prods = [['Laptop', 900], ['Phone', 600], ['Tablet', 350], ['Headset', 80], ['Monitor', 220]]; const lines = ['date,region,product,units,unit_price,revenue,discount_pct']; for (let i = 0; i < 360; i++) { const d = new Date(Date.UTC(2026, 0, 1 + Math.floor(i * 330 / 360))), reg = regions[Math.floor(r() * 4)], [p, base] = prods[Math.floor(r() * 5)]; const grow = 1 + (i / 360) * 0.5, u = Math.max(1, Math.round((3 + r() * 9) * grow * (reg === 'West' ? 1.5 : reg === 'South' ? 0.7 : 1))), disc = Math.round(r() * 20), price = Math.round(base * (0.95 + r() * 0.1)), rev = Math.round(u * price * (1 - disc / 100)); const spike = i === 200 ? 12 : 1; lines.push(`${d.toISOString().slice(0, 10)},${reg},${p},${u * spike},${price},${rev * spike},${r() < 0.04 ? '' : disc}`); } return lines.join('\n'); }
+$('#sample').onclick = () => analyse(sample(), 'the sample sales data');
+$('#go').onclick = () => { const t = $('#paste').value; if (t.trim()) analyse(t, 'your pasted data'); };
+$('#file').onchange = e => { const f = e.target.files[0]; if (!f) return; if (f.size > 8e6) { step('bad', 'Stop', 'That file is over 8 MB. Use a smaller sample.'); return; } const rd = new FileReader(); rd.onload = () => analyse(String(rd.result), f.name); rd.readAsText(f); };
+$('#ask').onclick = () => ask($('#q').value); $('#q').onkeydown = e => { if (e.key === 'Enter') ask($('#q').value); };
+$('#sug').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { $('#q').value = b.dataset.q; ask(b.dataset.q); } };
+window.__da = { sampleCSV: sample, analyse, ask, answer, get D() { return D; } };
+</script>
+</body>
+</html>

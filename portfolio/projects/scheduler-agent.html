@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Meeting Scheduler Agent — Moiz Ahmad</title>
+<meta name="description" content="An agent that finds the fairest meeting time across time zones, explains why when none exists, and produces a calendar invite file and an email draft."/>
+<link rel="stylesheet" href="ai-lab/ai.css"/>
+<script src="ai-lab/ai.js"></script>
+<style>
+.two{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem}@media(max-width:620px){.two{grid-template-columns:1fr 1fr}}
+.field{display:flex;flex-direction:column;gap:.25rem;margin-bottom:.5rem}.field label{font-size:.68rem;font-weight:600;color:var(--muted)}
+select{width:100%}
+.pr{border:1px solid var(--line);border-radius:14px;padding:.6rem;margin-bottom:.6rem;background:var(--bg2)}
+:root[data-theme="light"] .pr{background:#fff}
+.pr .row{justify-content:space-between}
+.step{display:grid;grid-template-columns:86px minmax(0,1fr);gap:.6rem;padding:.5rem .65rem;border:1px solid var(--line);border-radius:12px;background:var(--bg2);font-size:.82rem;animation:pop .25s both;margin-bottom:.4rem}
+:root[data-theme="light"] .step{background:#fff}@keyframes pop{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.step .b{font-size:.6rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--a);padding-top:.15rem}.step.act .b{color:var(--b)}.step.obs .b{color:var(--c1)}.step.ok .b{color:var(--good)}.step.bad .b{color:var(--bad)}
+.tr{max-height:260px;overflow:auto}
+.slot{border:1px solid var(--line);border-radius:14px;padding:.7rem .85rem;margin-bottom:.55rem;cursor:pointer;background:var(--bg2);transition:.15s}
+:root[data-theme="light"] .slot{background:#fff}
+.slot:hover,.slot.sel{border-color:var(--a)}.slot.sel{box-shadow:0 0 0 2px color-mix(in srgb,var(--a) 25%,transparent)}
+.slot h4{display:flex;justify-content:space-between;gap:.5rem;font-size:.9rem}.slot h4 small{font-weight:600;color:var(--muted)}
+.loc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.4rem}
+.lc{font-size:.72rem;padding:.2rem .55rem;border-radius:99px;border:1px solid var(--line2)}.lc.ok{border-color:var(--good);color:var(--good)}.lc.off{border-color:var(--c1);color:var(--c1)}
+pre.x{font-size:.74rem;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<header class="top"><a class="back" href="../index.html#projects">← Portfolio</a><div class="top-r"><span class="pill">AI Lab</span><button id="themeBtn" class="icon-btn" aria-label="Toggle theme"></button></div></header>
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">Agentic AI · Scheduling · Time zones</span>
+    <h1>Meeting Scheduler Agent</h1>
+    <p class="lead">Booking a call across Lahore, New York and London is where meetings go wrong. List who is coming and their working hours, and the agent checks every half hour over the next days, ranks the options by how fair they are to everyone, and explains clearly when no good time exists. Then it hands you a calendar invite.</p>
+  </section>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-h">Participants <button class="chip" id="addP">+ Add person</button></div>
+      <div id="people"></div>
+      <div class="two">
+        <div class="field"><label>Meeting title</label><input id="title" type="text" value="Project kickoff call"/></div>
+        <div class="field"><label>Length</label><select id="dur"><option>30</option><option selected>60</option><option>90</option></select></div>
+        <div class="field"><label>Look ahead (days)</label><select id="days"><option>3</option><option selected>7</option><option>14</option></select></div>
+      </div>
+      <label style="display:flex;gap:.5rem;align-items:center;font-size:.82rem;margin-bottom:.8rem"><input type="checkbox" id="wk" style="accent-color:var(--a)"/> Allow weekends</label>
+      <button class="btn primary" id="run" style="width:100%">Find the best time</button>
+    </div>
+    <div>
+      <div class="card"><div class="card-h">Agent trace <b id="status">idle</b></div><div class="tr" id="tr"><span class="small">Add your participants and press “Find the best time”.</span></div></div>
+      <div class="card"><div class="card-h">Working hours in UTC <b id="ovl"></b></div><canvas id="cv" class="cv" style="aspect-ratio:16/7"></canvas><div class="small" style="margin-top:.4rem">Each bar is that person's working hours converted to UTC on the day of the selected slot. The yellow band is the meeting.</div></div>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:1.1rem" id="out" hidden>
+    <div class="card"><div class="card-h">Best options <b id="optN"></b></div><div id="slots"></div></div>
+    <div class="card"><div class="card-h">Send it <b id="selLab"></b></div>
+      <div class="row"><button class="btn primary" id="ics">Download .ics invite</button><button class="btn" id="copy">Copy email draft</button></div>
+      <pre class="code x" id="mail" style="margin-top:.8rem"></pre></div>
+  </div>
+
+  <section class="note">
+    <b>What's real here, and what is not</b>
+    <ul>
+      <li><b>Real:</b> every candidate start time is checked in each person's own time zone using the browser's IANA time zone database, so daylight-saving changes are handled correctly. A slot is feasible only if the whole meeting falls inside everyone's working hours and on a working day. Options are ranked by average and worst-case distance from each person's mid-day, so one person does not always take the 7 am call.</li>
+      <li><b>Honest about failure:</b> when there is no shared window, the agent says so, shows which pair of people has no overlap, and offers the least-bad options with the extra hours clearly marked. The .ics file is a real calendar invite in UTC that Google Calendar, Outlook and Apple Calendar can import.</li>
+      <li><b>Not connected to anyone's calendar:</b> it does not know when people are busy, only their working hours, and it sends nothing. It is a deterministic search with a scoring rule, not an LLM.</li>
+    </ul>
+  </section>
+  <footer class="foot">Built by Moiz Ahmad · runs entirely in your browser, no AI API, no calendar access</footer>
+</main>
+
+<script>
+const { $ } = AI;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const TZS = [['Asia/Karachi', 'Lahore / Karachi'], ['Asia/Dubai', 'Dubai'], ['Asia/Riyadh', 'Riyadh'], ['Asia/Kolkata', 'India'], ['Asia/Dhaka', 'Dhaka'], ['Asia/Singapore', 'Singapore'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Sydney', 'Sydney'], ['Pacific/Auckland', 'Auckland'], ['Europe/London', 'London'], ['Europe/Berlin', 'Berlin / Paris'], ['Europe/Istanbul', 'Istanbul'], ['Africa/Cairo', 'Cairo'], ['Africa/Lagos', 'Lagos'], ['America/Sao_Paulo', 'São Paulo'], ['America/New_York', 'New York'], ['America/Chicago', 'Chicago'], ['America/Denver', 'Denver'], ['America/Los_Angeles', 'Los Angeles'], ['America/Toronto', 'Toronto']];
+let P = [{ name: 'You', tz: 'Asia/Karachi', s: 9, e: 17 }, { name: 'Client', tz: 'America/New_York', s: 9, e: 17 }, { name: 'Partner', tz: 'Europe/London', s: 9, e: 17 }];
+function drawP() { $('#people').innerHTML = P.map((p, i) => `<div class="pr"><div class="two" style="grid-template-columns:1fr 1.3fr"><div class="field"><label>Name</label><input data-i="${i}" data-k="name" type="text" value="${esc(p.name)}"/></div><div class="field"><label>City / time zone</label><select data-i="${i}" data-k="tz">${TZS.map(([v, l]) => `<option value="${v}" ${v === p.tz ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div><div class="row"><span class="small">Works</span><select data-i="${i}" data-k="s" style="width:auto">${Array.from({ length: 13 }, (_, h) => `<option ${h + 5 === p.s ? 'selected' : ''} value="${h + 5}">${String(h + 5).padStart(2, '0')}:00</option>`).join('')}</select><span class="small">to</span><select data-i="${i}" data-k="e" style="width:auto">${Array.from({ length: 13 }, (_, h) => `<option ${h + 12 === p.e ? 'selected' : ''} value="${h + 12}">${String(h + 12).padStart(2, '0')}:00</option>`).join('')}</select>${P.length > 2 ? `<button class="chip" data-rm="${i}">remove</button>` : ''}</div></div>`).join(''); }
+$('#people').addEventListener('change', e => { const t = e.target, i = +t.dataset.i; if (t.dataset.k) P[i][t.dataset.k] = ['s', 'e'].includes(t.dataset.k) ? +t.value : t.value; });
+$('#people').addEventListener('input', e => { const t = e.target; if (t.dataset.k === 'name') P[+t.dataset.i].name = t.value; });
+$('#people').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { P.splice(+b.dataset.rm, 1); drawP(); } });
+$('#addP').onclick = () => { if (P.length >= 6) return; P.push({ name: 'Guest ' + (P.length + 1), tz: 'Asia/Dubai', s: 9, e: 17 }); drawP(); };
+/* ---------- time math ---------- */
+const fmtC = {}; const parts = (ts, tz) => { const f = fmtC[tz] || (fmtC[tz] = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', weekday: 'short', hour: 'numeric', minute: 'numeric' })); const o = {}; f.formatToParts(new Date(ts)).forEach(x => (o[x.type] = x.value)); return { wd: o.weekday, m: +o.hour * 60 + +o.minute }; };
+const label = (ts, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ts));
+const isWE = wd => wd === 'Sat' || wd === 'Sun';
+function inside(ts, dur, p, slack, weekends) { const a = parts(ts, p.tz), b = parts(ts + dur * 6e4, p.tz); if (!weekends && (isWE(a.wd) || isWE(b.wd))) return false; const s = p.s * 60 - slack, e = p.e * 60 + slack; return a.m >= s && b.m <= e && b.m > a.m; }
+function evaluate(slack) { const dur = +$('#dur').value, days = +$('#days').value, wk = $('#wk').checked, t0 = Math.ceil((Date.now() + 36e5) / 18e5) * 18e5, out = []; let n = 0; for (let t = t0; t < t0 + days * 864e5; t += 18e5) { n++; if (P.every(p => inside(t, dur, p, slack, wk))) { const d = P.map(p => { const a = parts(t, p.tz), mid = ((p.s + p.e) / 2) * 60; return Math.abs(a.m + dur / 2 - mid) / 60; }); const outside = P.map(p => !inside(t, dur, p, 0, wk)); out.push({ t, d, outside, score: d.reduce((a, b) => a + b, 0) / d.length + 0.5 * Math.max(...d) + ((t - t0) / 864e5) * 0.05 }); } } return { out: out.sort((a, b) => a.score - b.score), n }; }
+function step(c, b, h) { const e = $('#tr').querySelector('.small'); if (e) e.remove(); const d = document.createElement('div'); d.className = 'step ' + c; d.innerHTML = `<span class="b">${b}</span><div>${h}</div>`; $('#tr').appendChild(d); $('#tr').scrollTop = 1e6; }
+let best = [], sel = 0;
+async function run() {
+  $('#tr').innerHTML = ''; $('#out').hidden = true; $('#status').textContent = 'working…'; const dur = +$('#dur').value, days = +$('#days').value;
+  step('', 'Thought', `Goal: a ${dur}-minute meeting for ${P.length} people in the next ${days} days. I will test every half-hour start time against everyone's local working hours.`); await sleep(300);
+  step('act', 'Action', '<code>convert_working_hours_to_utc</code>'); await sleep(250);
+  step('obs', 'Observation', P.map(p => { const a = Math.round(((p.s * 60 - parts(Date.now(), p.tz).m + (Date.now() % 864e5 / 6e4)) % 1440 + 1440) % 1440 / 60); void a; const off = (new Date().getTimezoneOffset(), 0); void off; const sUTC = utcHour(p, p.s), eUTC = utcHour(p, p.e); return `${esc(p.name)} (${esc(p.tz.split('/').pop().replace('_', ' '))}) works ${String(sUTC).padStart(2, '0')}:00 to ${String(eUTC).padStart(2, '0')}:00 UTC`; }).join('; ') + '.'); await sleep(300);
+  let r = evaluate(0); step('act', 'Action', `<code>search_slots</code> (${r.n} candidate start times)`); await sleep(250);
+  let mode = 'core';
+  step(r.out.length ? 'obs' : 'bad', 'Observation', `${r.out.length} slot${r.out.length === 1 ? '' : 's'} fit everyone's working hours.`); await sleep(250);
+  if (!r.out.length) { step('', 'Thought', 'No slot works inside normal hours. I will allow up to 2 hours outside each person\'s hours and mark those slots clearly.'); await sleep(250); r = evaluate(120); mode = 'stretch'; step(r.out.length ? 'obs' : 'bad', 'Observation', `${r.out.length} slot${r.out.length === 1 ? '' : 's'} work with a 2-hour stretch.`); await sleep(250); }
+  if (!r.out.length) { const bad = worstPair(); step('bad', 'Stop', `No workable time exists. ${bad} Options: shorten the meeting, allow weekends, look further ahead, or split into two calls.`); $('#status').textContent = 'no slot'; draw(null); return; }
+  best = r.out.slice(0, 5); sel = 0; step('ok', 'Done', `Top pick: ${label(best[0].t, P[0].tz)} for ${esc(P[0].name)}. Fairness score ${best[0].score.toFixed(1)} (lower is fairer).`); $('#status').textContent = 'finished'; render(mode);
+}
+function utcHour(p, h) { const d = new Date(), ref = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); for (let t = ref; t < ref + 864e5; t += 18e5) { const a = parts(t, p.tz); if (a.m === h * 60) return new Date(t).getUTCHours() + (new Date(t).getUTCMinutes() ? 0.5 : 0); } return h; }
+function worstPair() { let worst = null; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { let ov = 0; const base = Date.now(); for (let t = base; t < base + 864e5; t += 18e5) if (inside(t, 30, P[i], 0, true) && inside(t, 30, P[j], 0, true)) ov += 0.5; if (!worst || ov < worst.ov) worst = { i, j, ov }; } return worst && worst.ov === 0 ? `${esc(P[worst.i].name)} and ${esc(P[worst.j].name)} have <b>zero hours</b> of overlap in a day.` : worst ? `The tightest pair is ${esc(P[worst.i].name)} and ${esc(P[worst.j].name)}, with only ${worst.ov} hour${worst.ov === 1 ? '' : 's'} of overlap, which is less than the meeting needs once everyone else is included.` : ''; }
+function render(mode) {
+  $('#out').hidden = false; $('#optN').textContent = best.length + ' ranked' + (mode === 'stretch' ? ' (some outside hours)' : '');
+  $('#slots').innerHTML = best.map((s, i) => `<div class="slot ${i === sel ? 'sel' : ''}" data-i="${i}"><h4><span>${i === 0 ? '★ ' : ''}${label(s.t, P[0].tz)}</span><small>fairness ${s.score.toFixed(1)}</small></h4><div class="loc">${P.map((p, k) => `<span class="lc ${s.outside[k] ? 'off' : 'ok'}">${esc(p.name)}: ${label(s.t, p.tz).split(', ')[0]} ${label(s.t, p.tz).slice(-5)}${s.outside[k] ? ' (outside hours)' : ''}</span>`).join('')}</div></div>`).join(''); pick(sel);
+}
+function pick(i) { sel = i; document.querySelectorAll('.slot').forEach((e, k) => e.classList.toggle('sel', k === i)); const s = best[i], dur = +$('#dur').value; $('#selLab').textContent = label(s.t, P[0].tz) + ' (' + P[0].name + ')'; const t = $('#title').value; $('#mail').textContent = `Subject: ${t}\n\nHi all,\n\nI would like to schedule "${t}" (${dur} minutes). The time that works best across our time zones is:\n\n` + P.map(p => `• ${p.name}: ${label(s.t, p.tz)} (${p.tz.replace('_', ' ')})`).join('\n') + `\n\nUTC: ${new Date(s.t).toISOString().slice(0, 16).replace('T', ' ')}\n\nA calendar invite is attached. Please reply if this time is a problem and I will find another.\n\nThanks,\n${P[0].name}`; draw(s); }
+$('#slots').addEventListener('click', e => { const s = e.target.closest('.slot'); if (s) pick(+s.dataset.i); });
+$('#copy').onclick = async e => { try { await navigator.clipboard.writeText($('#mail').textContent); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Copy failed'; } };
+$('#ics').onclick = () => { const s = best[sel], dur = +$('#dur').value, z = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''), esc2 = x => x.replace(/[\\,;]/g, m => '\\' + m).replace(/\n/g, '\\n'); const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Moiz Ahmad//Scheduler Agent//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT', `UID:${Date.now()}-${sel}@scheduler-agent`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(s.t)}`, `DTEND:${z(s.t + dur * 6e4)}`, `SUMMARY:${esc2($('#title').value)}`, `DESCRIPTION:${esc2('Participants: ' + P.map(p => p.name + ' (' + p.tz + ')').join(', '))}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'meeting.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+/* ---------- chart ---------- */
+const cv = $('#cv'); let cur = null; AI.fit(cv, () => draw(cur));
+function draw(s) { cur = s; const ctx = cv.getContext('2d'), w = cv._w, h = cv._h; if (!w) return; ctx.clearRect(0, 0, w, h); const base = s ? Math.floor(s.t / 864e5) * 864e5 : Math.floor(Date.now() / 864e5) * 864e5, pad = { l: 74, r: 8, t: 8, b: 20 }, rh = (h - pad.t - pad.b) / P.length, X = m => pad.l + (m / 1440) * (w - pad.l - pad.r), dur = +$('#dur').value, wk = $('#wk').checked;
+  ctx.font = '11px system-ui'; ctx.fillStyle = AI.css('--muted'); ctx.textAlign = 'center'; [0, 6, 12, 18, 24].forEach(hh => { ctx.fillText(String(hh).padStart(2, '0'), X(hh * 60), h - 5); ctx.strokeStyle = AI.css('--line2'); ctx.globalAlpha = .4; ctx.beginPath(); ctx.moveTo(X(hh * 60), pad.t); ctx.lineTo(X(hh * 60), h - pad.b); ctx.stroke(); ctx.globalAlpha = 1; });
+  P.forEach((p, i) => { const y = pad.t + i * rh; ctx.textAlign = 'right'; ctx.fillStyle = AI.css('--text'); ctx.fillText(p.name.slice(0, 10), pad.l - 6, y + rh / 2 + 4); for (let m = 0; m < 1440; m += 30) { if (inside(base + m * 6e4, 30, p, 0, wk)) { ctx.fillStyle = AI.palette[i % 8]; ctx.globalAlpha = .75; ctx.fillRect(X(m), y + 5, X(m + 30) - X(m) + 0.5, rh - 10); ctx.globalAlpha = 1; } } });
+  if (s) { const m0 = (s.t - base) / 6e4; ctx.fillStyle = 'rgba(245,158,11,.28)'; ctx.fillRect(X(m0), pad.t, X(m0 + dur) - X(m0), h - pad.t - pad.b); ctx.strokeStyle = AI.css('--c1'); ctx.lineWidth = 2; ctx.strokeRect(X(m0), pad.t, X(m0 + dur) - X(m0), h - pad.t - pad.b); $('#ovl').textContent = new Date(s.t).toISOString().slice(11, 16) + ' UTC'; } else $('#ovl').textContent = ''; }
+$('#run').onclick = run;
+drawP(); draw(null);
+window.__sch = { evaluate, P: () => P, setP: v => { P = v; }, parts };
+</script>
+</body>
+</html>
