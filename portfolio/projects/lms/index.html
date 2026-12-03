@@ -6,7 +6,8 @@
 <title>LearnHub LMS — Moiz Ahmad</title>
 <meta name="description" content="A learning management system with student, instructor and admin roles: courses, lessons, quizzes, assignments, grading, gradebook, discussions and certificates. Browser-based demo."/>
 <link rel="stylesheet" href="lms.css"/>
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')==='light'?'light':'dark'}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@400;600;700;800&display=swap"/>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('lms_theme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 </head>
 <body>
 <div id="app"><div class="login"><div class="card">Loading…</div></div></div>
@@ -15,5 +16,6 @@
 <script src="db.js"></script>
 <script src="db-supabase.js"></script>
 <script src="app.js"></script>
+<script src="ui.js"></script>
 </body>
 </html>

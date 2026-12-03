@@ -6,7 +6,7 @@
   if (!cfg.url || !cfg.anonKey) return;
   const base = window.DB;
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
-  const empty = () => ({ users: [], courses: [], enrollments: [], attempts: [], submissions: [], posts: [], announcements: [] });
+  const empty = () => ({ users: [], courses: [], enrollments: [], attempts: [], submissions: [], posts: [], announcements: [], notes: [] });
   let sb = null, uid = null, mem = empty(), recovery = false;
   const FLAG = 'lms_recovery';
   const setRecovery = on => { recovery = on; try { if (on) sessionStorage.setItem(FLAG, '1'); else sessionStorage.removeItem(FLAG); } catch (e) { /* storage blocked */ } };
@@ -35,22 +35,23 @@
 
   async function refresh() {
     if (!uid) { mem = empty(); return; }
-    const [users, courses, modules, items, keys, enr, prog, att, sub, posts, ann] = await Promise.all([
+    const [users, courses, modules, items, keys, enr, prog, att, sub, posts, ann, notes] = await Promise.all([
       rpc('lms_directory'), all('lms_courses', 'created_at', 'id'), all('lms_modules', 'position', 'id'), all('lms_items', 'position', 'id'), all('lms_quiz_keys', 'item_id'),
       all('lms_enrollments', 'user_id', 'course_id'), all('lms_progress', 'user_id', 'item_id'), all('lms_attempts', 'created_at', 'id'), all('lms_submissions', 'created_at', 'id'),
-      all('lms_posts', 'created_at', 'id'), all('lms_announcements', 'created_at', 'id'),
+      all('lms_posts', 'created_at', 'id'), all('lms_announcements', 'created_at', 'id'), all('lms_notes', 'user_id', 'item_id'),
     ]);
     const key = Object.fromEntries(keys.map(k => [k.item_id, k.key]));
-    const item = r => ({ id: r.id, type: r.type, title: r.title, body: r.body, videoUrl: r.video_url, minutes: r.type === 'lesson' ? r.minutes : undefined, points: r.points, attempts: r.attempts, position: r.position,
+    const item = r => ({ id: r.id, type: r.type, title: r.title, body: r.body, videoUrl: r.video_url, minutes: r.type === 'lesson' ? r.minutes : undefined, points: r.points, attempts: r.attempts, position: r.position, due: r.due_on ? String(r.due_on).slice(0, 10) : '',
       questions: (r.questions || []).map(x => ({ ...x, answer: ((key[r.id] || {})[x.id] || {}).answer || [], explain: ((key[r.id] || {})[x.id] || {}).explain || '' })) });
     mem = {
       users,
       courses: courses.map(c => ({ id: c.id, title: c.title, subtitle: c.subtitle, description: c.description, category: c.category, level: c.level, emoji: c.emoji, color: c.color, instructorId: c.instructor_id, published: c.published, passMark: c.pass_mark,
         modules: modules.filter(m => m.course_id === c.id).map(m => ({ id: m.id, title: m.title, position: m.position, items: items.filter(i => i.module_id === m.id).map(item) })) })),
-      enrollments: enr.map(e => ({ userId: e.user_id, courseId: e.course_id, at: ts(e.created_at), done: Object.fromEntries(prog.filter(p => p.user_id === e.user_id && p.course_id === e.course_id).map(p => [p.item_id, true])) })),
-      attempts: att.map(a => ({ id: a.id, userId: a.user_id, courseId: a.course_id, itemId: a.item_id, score: a.score, correct: a.correct, total: a.total, at: ts(a.created_at) })),
+      enrollments: enr.map(e => ({ userId: e.user_id, courseId: e.course_id, at: ts(e.created_at), done: Object.fromEntries(prog.filter(p => p.user_id === e.user_id && p.course_id === e.course_id).map(p => [p.item_id, ts(p.created_at)])) })),
+      attempts: att.map(a => ({ id: a.id, userId: a.user_id, courseId: a.course_id, itemId: a.item_id, score: a.score, correct: a.correct, total: a.total, answers: a.answers || {}, at: ts(a.created_at) })),
       submissions: sub.map(s => ({ id: s.id, userId: s.user_id, courseId: s.course_id, itemId: s.item_id, text: s.text, at: ts(s.created_at), grade: s.grade === null ? null : Number(s.grade), feedback: s.feedback })),
       posts: posts.map(p => ({ id: p.id, userId: p.user_id, courseId: p.course_id, itemId: p.item_id, text: p.text, at: ts(p.created_at) })),
+      notes: notes.map(n => ({ userId: n.user_id, courseId: n.course_id, itemId: n.item_id, text: n.text, bookmarked: n.bookmarked, at: ts(n.updated_at) })),
       announcements: ann.map(a => ({ id: a.id, userId: a.user_id, courseId: a.course_id, text: a.text, at: ts(a.created_at) })),
     };
   }
@@ -68,6 +69,7 @@
   function itemRow(p) {
     const r = {}; ['type', 'title', 'body', 'minutes', 'points', 'attempts'].forEach(k => { if (p[k] !== undefined) r[k] = p[k]; });
     if (p.videoUrl !== undefined) r.video_url = p.videoUrl;
+    if (p.due !== undefined) r.due_on = p.due || null;
     if (p.questions) r.questions = p.questions.map(x => ({ id: x.id, type: x.type, q: x.q, options: x.options }));   // answers are never stored here
     return r;
   }
@@ -127,6 +129,15 @@
     async grade(submissionId, grade, feedback) { await rpc('lms_grade', { p_submission: submissionId, p_grade: grade, p_feedback: feedback }); },
     async addPost(courseId, itemId, text) { await q(sb.from('lms_posts').insert({ user_id: uid, course_id: courseId, item_id: itemId, text })); },
     async deletePost(id) { await changed(sb.from('lms_posts').delete().eq('id', id)); },
+    async saveNote(courseId, itemId, patch) {
+      const old = mem.notes.find(n => n.userId === uid && n.itemId === itemId) || { text: '', bookmarked: false }, n = { ...old, ...patch };
+      const keep = n.text || n.bookmarked;
+      if (!keep) await q(sb.from('lms_notes').delete().eq('user_id', uid).eq('item_id', itemId));
+      else await q(sb.from('lms_notes').upsert({ user_id: uid, item_id: itemId, course_id: courseId, text: n.text, bookmarked: n.bookmarked, updated_at: new Date().toISOString() }));
+      /* keep the local copy current, so a second change made before the next refresh does not undo this one */
+      mem.notes = mem.notes.filter(x => !(x.userId === uid && x.itemId === itemId));
+      if (keep) mem.notes.push({ userId: uid, courseId, itemId, text: n.text, bookmarked: n.bookmarked, at: Date.now() });
+    },
     async announce(courseId, text) { await q(sb.from('lms_announcements').insert({ user_id: uid, course_id: courseId, text })); },
 
     async createCourse() {

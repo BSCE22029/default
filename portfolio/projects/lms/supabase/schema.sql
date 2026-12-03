@@ -37,6 +37,7 @@ create table public.lms_items (
   attempts int not null default 3 check (attempts between 1 and 20),
   questions jsonb not null default '[]',          -- question text and options only, never the answers
   position int not null default 0,
+  due_on date,
   unique (id, course_id),
   foreign key (module_id, course_id) references public.lms_modules(id, course_id) on delete cascade
 );
@@ -54,6 +55,7 @@ create table public.lms_enrollments (
 create table public.lms_progress (
   user_id uuid not null references public.lms_profiles(id) on delete cascade,
   item_id uuid not null, course_id uuid not null,
+  created_at timestamptz not null default now(),
   primary key (user_id, item_id),
   foreign key (item_id, course_id) references public.lms_items(id, course_id) on delete cascade
 );
@@ -91,6 +93,16 @@ create table public.lms_announcements (
   created_at timestamptz not null default now()
 );
 
+create table public.lms_notes (                    -- private notes and bookmarks
+  user_id uuid not null references public.lms_profiles(id) on delete cascade,
+  item_id uuid not null, course_id uuid not null,
+  text text not null default '' check (char_length(text) <= 4000),
+  bookmarked boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, item_id),
+  foreign key (item_id, course_id) references public.lms_items(id, course_id) on delete cascade
+);
+
 -- ---------- helper functions ----------
 create function public.lms_role() returns text language sql stable security definer set search_path = public as
 $$ select role from lms_profiles where id = auth.uid() and active $$;
@@ -113,6 +125,7 @@ alter table public.lms_attempts enable row level security;
 alter table public.lms_submissions enable row level security;
 alter table public.lms_posts enable row level security;
 alter table public.lms_announcements enable row level security;
+alter table public.lms_notes enable row level security;
 
 -- profiles: no direct writes at all (see the functions below)
 create policy p_sel on public.lms_profiles for select to authenticated using (id = auth.uid() or lms_role() = 'admin');
@@ -146,6 +159,11 @@ create policy o_del on public.lms_posts for delete to authenticated using ((user
 create policy n_sel on public.lms_announcements for select to authenticated using (lms_enrolled(course_id) or lms_teaches(course_id));
 create policy n_ins on public.lms_announcements for insert to authenticated with check (user_id = auth.uid() and lms_teaches(course_id));
 create policy n_del on public.lms_announcements for delete to authenticated using (lms_teaches(course_id));
+
+-- notes are private: not even teachers or admins can read them through the app
+create policy t_all on public.lms_notes for all to authenticated
+  using (user_id = auth.uid() and lms_role() is not null)
+  with check (user_id = auth.uid() and (lms_enrolled(course_id) or lms_teaches(course_id)));
 
 -- ---------- functions the page calls ----------
 -- Creates the caller's LMS profile on first sign-in. The role is always 'student'.
@@ -225,9 +243,9 @@ end $$;
 
 -- ---------- privileges: signed-out visitors get nothing; signed-in users get only these (row rules still apply) ----------
 revoke all on public.lms_profiles, public.lms_courses, public.lms_modules, public.lms_items, public.lms_quiz_keys, public.lms_enrollments,
-  public.lms_progress, public.lms_attempts, public.lms_submissions, public.lms_posts, public.lms_announcements from anon, authenticated;
+  public.lms_progress, public.lms_attempts, public.lms_submissions, public.lms_posts, public.lms_announcements, public.lms_notes from anon, authenticated;
 grant select, insert, update, delete on public.lms_profiles, public.lms_courses, public.lms_modules, public.lms_items, public.lms_quiz_keys, public.lms_enrollments,
-  public.lms_progress, public.lms_attempts, public.lms_submissions, public.lms_posts, public.lms_announcements to authenticated;
+  public.lms_progress, public.lms_attempts, public.lms_submissions, public.lms_posts, public.lms_announcements, public.lms_notes to authenticated;
 revoke execute on function public.lms_role(), public.lms_teaches(uuid), public.lms_enrolled(uuid), public.lms_visible(uuid), public.lms_join(text), public.lms_directory(),
   public.lms_set_name(text), public.lms_admin_set(uuid, text, boolean), public.lms_submit_quiz(uuid, jsonb), public.lms_submit_assignment(uuid, text), public.lms_grade(uuid, numeric, text) from public, anon;
 grant execute on function public.lms_role(), public.lms_teaches(uuid), public.lms_enrolled(uuid), public.lms_visible(uuid), public.lms_join(text), public.lms_directory(),

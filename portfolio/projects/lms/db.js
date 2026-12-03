@@ -2,7 +2,7 @@
    this file, so a server backend could replace it without touching the views' data model. */
 (function () {
   'use strict';
-  const KEY = 'lms_db_v1', SESSION = 'lms_session';
+  const KEY = 'lms_db_v2', SESSION = 'lms_session';
   let mem = null;
   const uid = p => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 
@@ -91,9 +91,14 @@
     const cs = courses('u_teach');
     const js = cs[0], items = js.modules.flatMap(m => m.items), now = Date.now(), done = n => Object.fromEntries(items.slice(0, n).map(i => [i.id, true]));
     const quiz = items.find(i => i.type === 'quiz'), asg = items.find(i => i.type === 'assignment');
+    const day = n => new Date(now + n * 864e5).toISOString().slice(0, 10);
+    asg.due = day(5); quiz.due = day(2); cs[1].modules.flatMap(m => m.items).find(i => i.type === 'assignment').due = day(12);
+    /* the demo student has a few days of history so streaks, badges and charts have something to show */
+    const mine = { [items[0].id]: now - 2 * 864e5, [items[1].id]: now - 864e5, [items[2].id]: now - 3600e3 };
     return {
-      users, courses: cs,
+      users, courses: cs, notes: [{ userId: 'u_student', courseId: 'c_js', itemId: items[1].id, text: 'map returns a new array; forEach returns nothing.', bookmarked: true, at: now - 864e5 }],
       enrollments: [
+        { userId: 'u_student', courseId: 'c_js', at: now - 3 * 864e5, done: mine },
         { userId: 'u_s2', courseId: 'c_js', at: now - 9 * 864e5, done: done(4) },
         { userId: 'u_s3', courseId: 'c_js', at: now - 4 * 864e5, done: done(2) },
         { userId: 'u_s2', courseId: 'c_ai', at: now - 3 * 864e5, done: {} },
@@ -106,7 +111,7 @@
   }
 
   const valid = d => d && ['users', 'courses', 'enrollments', 'attempts', 'submissions', 'posts', 'announcements'].every(k => Array.isArray(d[k]));
-  function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return valid(d) ? d : null; } catch (e) { return null; } }
+  function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (!valid(d)) return null; d.notes = Array.isArray(d.notes) ? d.notes : []; return d; } catch (e) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(mem)); return true; } catch (e) { return false; } }
 
   const need = (v, msg) => { if (!v) throw new Error(msg); return v; };
@@ -131,7 +136,7 @@
     async init() { mem = load(); if (!mem) { mem = await seed(); save(); } return mem; },
     async refresh() { /* local data is already current */ },
     async reset() { mem = await seed(); commit(); },
-    replace(d) { if (!valid(d)) throw new Error('That file is not an LMS backup.'); mem = d; commit(); },
+    replace(d) { if (!valid(d)) throw new Error('That file is not an LMS backup.'); d.notes = Array.isArray(d.notes) ? d.notes : []; mem = d; commit(); },
 
     async login(email, password) {
       const h = await hash(password), u = mem.users.find(x => x.email.toLowerCase() === email.trim().toLowerCase());
@@ -166,13 +171,13 @@
 
     async enrol(courseId) { mem.enrollments.push({ userId: me().id, courseId, at: Date.now(), done: {} }); commit(); },
     async unenrol(courseId) { const id = me().id; drop(['enrollments'], e => e.userId === id && e.courseId === courseId); commit(); },
-    async setDone(courseId, itemId, done) { const e = need(mem.enrollments.find(x => x.userId === me().id && x.courseId === courseId), 'Enrol first.'); if (done) e.done[itemId] = true; else delete e.done[itemId]; commit(); },
+    async setDone(courseId, itemId, done) { const e = need(mem.enrollments.find(x => x.userId === me().id && x.courseId === courseId), 'Enrol first.'); if (done) e.done[itemId] = Date.now(); else delete e.done[itemId]; commit(); },
     async submitQuiz(courseId, itemId, answers) {
       const { it } = find(courseId, itemId), userId = me().id, used = mem.attempts.filter(a => a.userId === userId && a.itemId === itemId).length;
       need(used < it.attempts, 'No attempts left.');
       const correct = it.questions.filter(q => { const p = answers[q.id] || []; return p.length === q.answer.length && q.answer.every(a => p.includes(a)); }).length;
       const score = Math.round((100 * correct) / it.questions.length);
-      mem.attempts.push({ id: uid('at'), userId, courseId, itemId, score, correct, total: it.questions.length, at: Date.now() }); commit();
+      mem.attempts.push({ id: uid('at'), userId, courseId, itemId, score, correct, total: it.questions.length, answers, at: Date.now() }); commit();
       const reveal = score >= course(courseId).passMark || used + 1 >= it.attempts;
       return { score, correct, total: it.questions.length, key: reveal ? Object.fromEntries(it.questions.map(q => [q.id, { answer: q.answer, explain: q.explain }])) : null };
     },
@@ -183,6 +188,11 @@
     async grade(submissionId, grade, feedback) { Object.assign(need(mem.submissions.find(s => s.id === submissionId), 'Submission not found.'), { grade, feedback }); commit(); },
     async addPost(courseId, itemId, text) { mem.posts.push({ id: uid('p'), courseId, itemId, userId: me().id, text, at: Date.now() }); commit(); },
     async deletePost(id) { drop(['posts'], p => p.id === id); commit(); },
+    async saveNote(courseId, itemId, patch) {
+      const userId = me().id; let n = mem.notes.find(x => x.userId === userId && x.itemId === itemId);
+      if (!n) { n = { userId, courseId, itemId, text: '', bookmarked: false }; mem.notes.push(n); }
+      Object.assign(n, patch, { at: Date.now() }); if (!n.text && !n.bookmarked) mem.notes.splice(mem.notes.indexOf(n), 1); commit();
+    },
     async announce(courseId, text) { mem.announcements.push({ id: uid('an'), courseId, userId: me().id, text, at: Date.now() }); commit(); },
 
     async createCourse() {
@@ -190,13 +200,13 @@
       mem.courses.push(c); commit(); return c.id;
     },
     async updateCourse(id, patch) { Object.assign(course(id), patch); commit(); },
-    async deleteCourse(id) { drop(['courses'], c => c.id === id); drop(['enrollments', 'attempts', 'submissions', 'posts', 'announcements'], x => x.courseId === id); commit(); },
+    async deleteCourse(id) { drop(['courses'], c => c.id === id); drop(['enrollments', 'attempts', 'submissions', 'posts', 'announcements', 'notes'], x => x.courseId === id); commit(); },
     async addModule(cid) { const c = course(cid); c.modules.push({ id: uid('m'), title: 'Module ' + (c.modules.length + 1), items: [] }); commit(); },
     async renameModule(cid, mid, title) { module_(cid, mid).title = title; commit(); },
-    async deleteModule(cid, mid) { const ids = new Set(module_(cid, mid).items.map(i => i.id)); drop(['attempts', 'submissions', 'posts'], x => ids.has(x.itemId)); const c = course(cid); c.modules = c.modules.filter(m => m.id !== mid); commit(); },
+    async deleteModule(cid, mid) { const ids = new Set(module_(cid, mid).items.map(i => i.id)); drop(['attempts', 'submissions', 'posts', 'notes'], x => ids.has(x.itemId)); const c = course(cid); c.modules = c.modules.filter(m => m.id !== mid); commit(); },
     async addItem(cid, mid, item) { const it = { ...item, id: uid('it') }; module_(cid, mid).items.push(it); commit(); return it.id; },
     async saveItem(cid, iid, patch) { Object.assign(find(cid, iid).it, patch); commit(); },
-    async deleteItem(cid, iid) { const f = find(cid, iid); drop(['attempts', 'submissions', 'posts'], x => x.itemId === iid); f.m.items.splice(f.i, 1); commit(); },
+    async deleteItem(cid, iid) { const f = find(cid, iid); drop(['attempts', 'submissions', 'posts', 'notes'], x => x.itemId === iid); f.m.items.splice(f.i, 1); commit(); },
     async moveItem(cid, iid, delta) { const f = find(cid, iid), j = f.i + delta; if (j < 0 || j >= f.m.items.length) return; [f.m.items[f.i], f.m.items[j]] = [f.m.items[j], f.m.items[f.i]]; commit(); },
   };
 })();

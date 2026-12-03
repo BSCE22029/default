@@ -11,6 +11,7 @@ another app (such as a CRM), those people would become signed-in users of that a
 
 1. **Create the project** at https://supabase.com/dashboard (New project).
 2. **Create the tables:** open *SQL Editor*, paste all of `schema.sql`, click *Run*. Run it once only.
+   (If you ran an earlier version of `schema.sql` before December 2026, run `upgrade-2.sql` instead.)
 3. **Set the sign-up redirect:** *Authentication → URL Configuration*
    - Site URL: `https://moiz-ahmad-portfolio.vercel.app/projects/lms/index.html`
    - Add the same address under *Redirect URLs*.

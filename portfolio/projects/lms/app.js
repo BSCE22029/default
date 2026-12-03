@@ -53,7 +53,7 @@
     }).join('');
   }
   const bar = p => `<div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>`;
-  const stat = (v, l) => `<div class="card stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
+  const stat = (v, l) => `<div class="card stat"><div><b>${esc(v)}</b><span>${esc(l)}</span></div></div>`;
   const empty = t => `<div class="card muted">${t}</div>`;
   const icon = t => ({ lesson: '📄', quiz: '❓', assignment: '📝' }[t]);
 
@@ -103,7 +103,7 @@
       const next = mine.map(c => ({ c, it: items(c).find(i => !isDone(c, me.id, i)) })).find(x => x.it);
       return `<div class="head"><div><h1>Welcome back, ${esc(me.name)}</h1><div class="muted">Pick up where you left off.</div></div>${next ? `<a class="btn primary" href="#/learn/${next.c.id}/${next.it.id}">Continue: ${esc(next.it.title)}</a>` : ''}</div>
         <div class="grid g4">${stat(mine.length, 'Enrolled')}${stat(done.length, 'Completed')}${stat(mine.length ? Math.round(mine.reduce((a, c) => a + progress(c, me.id), 0) / mine.length) + '%' : '0%', 'Average progress')}${stat(done.length, 'Certificates')}</div>
-        <h2 style="margin-top:1.4rem">My courses</h2>${mine.length ? `<div class="grid g3">${mine.map(courseCard).join('')}</div>` : empty('You have not enrolled yet. <a href="#/courses" style="color:var(--a2)">Browse the catalogue</a>.')}
+        <h2 style="margin-top:1.4rem">My courses</h2>${mine.length ? `<div class="grid g3">${mine.map(c => V.card(c)).join('')}</div>` : empty('You have not enrolled yet. <a href="#/courses" style="color:var(--a2)">Browse the catalogue</a>.')}
         ${news.length ? `<h2 style="margin-top:1.4rem">Announcements</h2><div class="card">${news.map(a => `<div class="post"><b>${esc(course(a.courseId).title)}</b> <span class="small">${date(a.at)}</span><div>${esc(a.text)}</div></div>`).join('')}</div>` : ''}`;
     }
     const cs = myTeaching(), ids = new Set(cs.map(c => c.id)), en = D().enrollments.filter(e => ids.has(e.courseId)), at = D().attempts.filter(a => ids.has(a.courseId));
@@ -115,12 +115,12 @@
   V.courses = () => {
     const cats = [...new Set(D().courses.filter(c => c.published).map(c => c.category))];
     setTimeout(filterCourses, 0);
-    return `<div class="head"><h1>Course catalogue</h1><div class="row"><input type="text" id="fq" placeholder="Search courses" style="width:200px" aria-label="Search courses"/><select id="fc" style="width:auto" aria-label="Category"><option value="">All categories</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div></div><div class="grid g3" id="catalog"></div>`;
+    return `<div class="head"><h1>Course library</h1><div class="row"><input type="text" id="fq" placeholder="Search courses" style="width:200px" aria-label="Search courses"/><select id="fc" style="width:auto" aria-label="Category"><option value="">All categories</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div></div><div class="grid g3" id="catalog"></div>`;
   };
   function filterCourses() {
     const box = $('#catalog'); if (!box) return; const q = $('#fq').value.toLowerCase(), cat = $('#fc').value;
     const list = D().courses.filter(c => c.published && (!cat || c.category === cat) && (c.title + ' ' + c.subtitle + ' ' + c.description).toLowerCase().includes(q));
-    box.innerHTML = list.map(courseCard).join('') || '<div class="muted">No course matches.</div>';
+    box.innerHTML = list.map(c => V.card(c)).join('') || '<div class="muted">No course matches.</div>';
   }
 
   V.course = id => {
@@ -203,7 +203,7 @@
     const teachers = D().users.filter(u => u.role !== 'student' && u.active);
     return `<div class="head"><div><a class="small" href="#/teach">← All courses</a><h1>Edit: ${esc(c.title)}</h1></div><div class="row"><a class="btn" href="#/course/${c.id}">Preview</a><button class="btn primary" data-act="publish" data-id="${c.id}">${c.published ? 'Unpublish' : 'Publish'}</button></div></div>
       <div class="grid g2"><div class="card"><h2>Content</h2>${c.modules.map(m => `<div class="card" style="margin-bottom:.8rem"><form data-form="module" data-c="${c.id}" data-id="${m.id}" class="row" style="flex-wrap:nowrap"><input type="text" name="title" value="${esc(m.title)}" required maxlength="80" aria-label="Module title"/><button class="btn sm">Rename</button><button type="button" class="btn sm danger" data-act="delmodule" data-c="${c.id}" data-id="${m.id}">Delete</button></form>
-        ${m.items.map((i, n) => `<details class="edit" id="d-${i.id}" style="margin-top:.55rem"><summary>${icon(i.type)} ${esc(i.title)}</summary><form data-form="item" data-c="${c.id}" data-id="${i.id}"><label class="f">Title<input type="text" name="title" value="${esc(i.title)}" required maxlength="100"/></label>
+        ${m.items.map((i, n) => `<details class="edit" id="d-${i.id}" style="margin-top:.55rem"><summary>${icon(i.type)} ${esc(i.title)}</summary><form data-form="item" data-c="${c.id}" data-id="${i.id}"><label class="f">Title<input type="text" name="title" value="${esc(i.title)}" required maxlength="100"/></label>${i.type === 'lesson' ? '' : `<label class="f">Due date (optional)<input type="date" name="due" value="${esc(i.due || '')}"/></label>`}
           ${i.type === 'lesson' ? `<label class="f">Minutes<input type="number" name="minutes" min="1" max="600" value="${i.minutes || 5}"/></label><label class="f">Video link (optional, https)<input type="url" name="videoUrl" value="${esc(i.videoUrl || '')}"/></label><label class="f">Lesson text (## heading, - list, \`code\`, **bold**, \`\`\` blocks)<textarea name="body" style="min-height:200px">${esc(i.body)}</textarea></label>` : ''}
           ${i.type === 'quiz' ? `<label class="f">Attempts allowed<input type="number" name="attempts" min="1" max="20" value="${i.attempts}"/></label><label class="f">Questions: "?" question, "*" correct option, "-" wrong option, "=" explanation, blank line between questions<textarea name="questions" style="min-height:220px">${esc(qText(i.questions))}</textarea></label>` : ''}
           ${i.type === 'assignment' ? `<label class="f">Points<input type="number" name="points" min="1" max="1000" value="${i.points}"/></label><label class="f">Instructions<textarea name="body">${esc(i.body)}</textarea></label>` : ''}
@@ -243,6 +243,8 @@
     <div class="notice" style="max-width:480px;margin-top:1rem">${remote() ? 'Your account is managed by Supabase Auth, and permissions are enforced by the database.' : 'This is a browser-only demo. Passwords are hashed, but anyone with access to this browser can read or change the data. A production LMS needs a server to enforce logins and permissions.'}</div>`;
 
   /* ---------- router ---------- */
+  V.card = c => courseCard(c);
+  V.nav = () => nav();
   function nav() {
     const links = me.role === 'student'
       ? [['dashboard', '🏠', 'Dashboard'], ['courses', '📚', 'Catalogue'], ['certificates', '🏅', 'Certificates'], ['profile', '👤', 'Profile']]
@@ -252,6 +254,7 @@
       <nav class="nav">${links.map(([h, i, l]) => `<a href="#/${h}" class="${cur === h ? 'on' : ''}">${i} ${l}${h === 'grading' && pending().length ? ` <span class="tag warn">${pending().length}</span>` : ''}</a>`).join('')}</nav>
       <div class="foot"><b>${esc(me.name)}</b><div class="small" style="text-transform:capitalize">${esc(me.role)}</div><div class="row" style="margin-top:.5rem"><button class="btn sm" data-act="theme">Theme</button><button class="btn sm" data-act="logout">Sign out</button></div><div style="margin-top:.6rem"><a class="small" href="../../index.html#projects">← Portfolio</a></div></div></aside>`;
   }
+  const hooks = [];
   function render() {
     const id = DB.userId(); me = id ? user(id) : null;
     if (me && !me.active) { DB.logout(); me = null; }
@@ -261,8 +264,9 @@
     if (DB.recovering()) { $('#app').innerHTML = V.newpassword(); return; }
     const open = $$('details.edit[open]').map(d => d.id).filter(Boolean);
     const body = Object.prototype.hasOwnProperty.call(V, view) && !['login', 'forgot', 'newpassword'].includes(view) ? V[view](a, b) : V.dashboard();
-    $('#app').innerHTML = `<div class="shell">${nav()}<main class="main">${body}</main></div>`;
+    $('#app').innerHTML = `<div class="shell">${V.nav()}<main class="main">${body}</main></div>`;
     open.forEach(d => { const el = document.getElementById(d); if (el) el.open = true; });
+    hooks.forEach(h => h(view, a, b));
   }
 
   /* ---------- actions ---------- */
@@ -279,7 +283,7 @@
     async logout() { await DB.logout(); quizResult = null; go('#/login'); },
     menu() { $('#side').classList.toggle('open'); },
     restartreset() { reset = null; render(); },
-    theme() { const light = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = light ? 'light' : 'dark'; try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) { /* ignore */ } },
+    theme() { const light = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = light ? 'light' : 'dark'; try { localStorage.setItem('lms_theme', light ? 'light' : 'dark'); } catch (e) { /* ignore */ } },
     async enrol(el) { const c = course(el.dataset.id); if (me.role !== 'student' || !c || !c.published || enrol(me.id, c.id)) return; await run(() => DB.enrol(c.id), 'Enrolled. Happy learning!'); },
     async unenrol(el) { if (!confirm('Leave this course? Your lesson ticks may be removed; quiz scores and submissions are kept.')) return; await run(() => DB.unenrol(el.dataset.id), 'You left the course.'); },
     async complete(el) { const e = enrol(me.id, el.dataset.c); if (!e) return; await run(() => DB.setDone(el.dataset.c, el.dataset.id, !e.done[el.dataset.id])); },
@@ -349,6 +353,7 @@
       try {
         if (it.type === 'lesson') Object.assign(patch, { minutes: Math.max(1, Math.round(+v.minutes.value) || 5), videoUrl: v.videoUrl.value.trim(), body: v.body.value });
         if (it.type === 'quiz') Object.assign(patch, { attempts: Math.min(20, Math.max(1, Math.round(+v.attempts.value) || 1)), questions: parseQuestions(v.questions.value) });
+        if (it.type !== 'lesson') patch.due = v.due.value;
         if (it.type === 'assignment') Object.assign(patch, { points: Math.min(1000, Math.max(1, Math.round(+v.points.value) || 100)), body: v.body.value });
       } catch (e) { return toast(e.message, true); }
       await run(() => DB.saveItem(c.id, it.id, patch), 'Saved.');
@@ -368,5 +373,10 @@
   /* On a server, other people change things, so re-read when the page changes. */
   window.addEventListener('hashchange', async () => { quizResult = null; render(); window.scrollTo(0, 0); if (remote() && DB.userId()) { try { await DB.refresh(); render(); } catch (e) { toast(e.message, true); } } });
 
-  DB.init().then(() => { render(); if (DB.notice) toast(DB.notice, true); }).catch(e => { $('#app').innerHTML = `<div class="login"><div class="card"><h2>Could not start</h2><p class="muted">${esc(e.message)}</p></div></div>`; });
+  /* ui.js adds the look and the advanced screens, then calls start(). */
+  window.LMS = {
+    V, ACT, FORM, hooks, render, run, go, toast, esc, md, date, bar, items, course, user, enrol, progress, isDone, courseScore, best, attemptsOf, submission, canTeach, myTeaching, pending,
+    get me() { return me; }, get data() { return D(); },
+  };
+  window.LMS.start = () => DB.init().then(() => { render(); if (DB.notice) toast(DB.notice, true); }).catch(e => { $('#app').innerHTML = `<div class="login"><div class="card"><h2>Could not start</h2><p class="muted">${esc(e.message)}</p></div></div>`; });
 })();
