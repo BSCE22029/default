@@ -109,16 +109,77 @@
   function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return valid(d) ? d : null; } catch (e) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(mem)); return true; } catch (e) { return false; } }
 
+  const need = (v, msg) => { if (!v) throw new Error(msg); return v; };
+  const course = id => need(mem.courses.find(c => c.id === id), 'Course not found.');
+  const module_ = (cid, mid) => need(course(cid).modules.find(m => m.id === mid), 'Module not found.');
+  const find = (cid, iid) => { for (const m of course(cid).modules) { const i = m.items.findIndex(x => x.id === iid); if (i >= 0) return { m, i, it: m.items[i] }; } throw new Error('Item not found.'); };
+  const commit = () => { if (!save()) throw new Error('Could not save: browser storage is full or blocked.'); };
+  const drop = (keys, test) => keys.forEach(k => (mem[k] = mem[k].filter(x => !test(x))));
+  const session = {
+    get() { try { return sessionStorage.getItem(SESSION); } catch (e) { return this._v || null; } },
+    set(id) { this._v = id; try { if (id) sessionStorage.setItem(SESSION, id); else sessionStorage.removeItem(SESSION); } catch (e) { /* storage blocked */ } },
+  };
+  const me = () => need(mem.users.find(u => u.id === session.get() && u.active), 'Please sign in again.');
+
+  /* Every write the app makes goes through these methods. db-supabase.js provides the same set. */
   window.DB = {
-    uid, hash,
+    mode: 'local', uid, hash, defaults: courses,
     get data() { return mem; },
+    userId: () => session.get(),
     async init() { mem = load(); if (!mem) { mem = await seed(); save(); } return mem; },
-    save,
-    async reset() { mem = await seed(); save(); },
-    replace(d) { if (!valid(d)) throw new Error('That file is not an LMS backup.'); mem = d; save(); },
-    session: {
-      get() { try { return sessionStorage.getItem(SESSION); } catch (e) { return this._v || null; } },
-      set(id) { this._v = id; try { if (id) sessionStorage.setItem(SESSION, id); else sessionStorage.removeItem(SESSION); } catch (e) { /* storage blocked */ } },
+    async refresh() { /* local data is already current */ },
+    async reset() { mem = await seed(); commit(); },
+    replace(d) { if (!valid(d)) throw new Error('That file is not an LMS backup.'); mem = d; commit(); },
+
+    async login(email, password) {
+      const h = await hash(password), u = mem.users.find(x => x.email.toLowerCase() === email.trim().toLowerCase());
+      need(u && u.pass === h, 'Email or password is incorrect.'); need(u.active, 'This account is disabled.'); session.set(u.id);
     },
+    demoLogin(id) { need(mem.users.find(u => u.id === id && u.active), 'That demo account is unavailable. Reset the browser data.'); session.set(id); },
+    async logout() { session.set(null); },
+    async addUser(name, email, password, role) {
+      name = name.trim(); email = email.trim().toLowerCase();
+      need(name && email && password.length >= 6, 'Fill in every field; the password needs 6 or more characters.');
+      need(!mem.users.some(u => u.email.toLowerCase() === email), 'An account with that email already exists.');
+      const u = { id: uid('u'), name, email, pass: await hash(password), role, active: true, created: Date.now() }; mem.users.push(u); commit(); return u;
+    },
+    async register(name, email, password) { const u = await this.addUser(name, email, password, 'student'); session.set(u.id); return {}; },
+    async setUser(id, patch) { const u = need(mem.users.find(x => x.id === id), 'User not found.'); Object.assign(u, patch); commit(); },
+    async saveProfile(name, password) { const u = me(); u.name = name || u.name; if (password) u.pass = await hash(password); commit(); },
+
+    async enrol(courseId) { mem.enrollments.push({ userId: me().id, courseId, at: Date.now(), done: {} }); commit(); },
+    async unenrol(courseId) { const id = me().id; drop(['enrollments'], e => e.userId === id && e.courseId === courseId); commit(); },
+    async setDone(courseId, itemId, done) { const e = need(mem.enrollments.find(x => x.userId === me().id && x.courseId === courseId), 'Enrol first.'); if (done) e.done[itemId] = true; else delete e.done[itemId]; commit(); },
+    async submitQuiz(courseId, itemId, answers) {
+      const { it } = find(courseId, itemId), userId = me().id, used = mem.attempts.filter(a => a.userId === userId && a.itemId === itemId).length;
+      need(used < it.attempts, 'No attempts left.');
+      const correct = it.questions.filter(q => { const p = answers[q.id] || []; return p.length === q.answer.length && q.answer.every(a => p.includes(a)); }).length;
+      const score = Math.round((100 * correct) / it.questions.length);
+      mem.attempts.push({ id: uid('at'), userId, courseId, itemId, score, correct, total: it.questions.length, at: Date.now() }); commit();
+      const reveal = score >= course(courseId).passMark || used + 1 >= it.attempts;
+      return { score, correct, total: it.questions.length, key: reveal ? Object.fromEntries(it.questions.map(q => [q.id, { answer: q.answer, explain: q.explain }])) : null };
+    },
+    async submitAssignment(courseId, itemId, text) {
+      const userId = me().id, s = mem.submissions.find(x => x.userId === userId && x.itemId === itemId);
+      if (s) Object.assign(s, { text, at: Date.now(), grade: null, feedback: '' }); else mem.submissions.push({ id: uid('sb'), userId, courseId, itemId, text, at: Date.now(), grade: null, feedback: '' }); commit();
+    },
+    async grade(submissionId, grade, feedback) { Object.assign(need(mem.submissions.find(s => s.id === submissionId), 'Submission not found.'), { grade, feedback }); commit(); },
+    async addPost(courseId, itemId, text) { mem.posts.push({ id: uid('p'), courseId, itemId, userId: me().id, text, at: Date.now() }); commit(); },
+    async deletePost(id) { drop(['posts'], p => p.id === id); commit(); },
+    async announce(courseId, text) { mem.announcements.push({ id: uid('an'), courseId, userId: me().id, text, at: Date.now() }); commit(); },
+
+    async createCourse() {
+      const c = { id: uid('c'), title: 'Untitled course', subtitle: '', description: '', category: 'General', level: 'Beginner', emoji: '📘', color: '#4338ca', instructorId: me().id, published: false, passMark: 60, modules: [{ id: uid('m'), title: 'Module 1', items: [] }] };
+      mem.courses.push(c); commit(); return c.id;
+    },
+    async updateCourse(id, patch) { Object.assign(course(id), patch); commit(); },
+    async deleteCourse(id) { drop(['courses'], c => c.id === id); drop(['enrollments', 'attempts', 'submissions', 'posts', 'announcements'], x => x.courseId === id); commit(); },
+    async addModule(cid) { const c = course(cid); c.modules.push({ id: uid('m'), title: 'Module ' + (c.modules.length + 1), items: [] }); commit(); },
+    async renameModule(cid, mid, title) { module_(cid, mid).title = title; commit(); },
+    async deleteModule(cid, mid) { const ids = new Set(module_(cid, mid).items.map(i => i.id)); drop(['attempts', 'submissions', 'posts'], x => ids.has(x.itemId)); const c = course(cid); c.modules = c.modules.filter(m => m.id !== mid); commit(); },
+    async addItem(cid, mid, item) { const it = { ...item, id: uid('it') }; module_(cid, mid).items.push(it); commit(); return it.id; },
+    async saveItem(cid, iid, patch) { Object.assign(find(cid, iid).it, patch); commit(); },
+    async deleteItem(cid, iid) { const f = find(cid, iid); drop(['attempts', 'submissions', 'posts'], x => x.itemId === iid); f.m.items.splice(f.i, 1); commit(); },
+    async moveItem(cid, iid, delta) { const f = find(cid, iid), j = f.i + delta; if (j < 0 || j >= f.m.items.length) return; [f.m.items[f.i], f.m.items[j]] = [f.m.items[j], f.m.items[f.i]]; commit(); },
   };
 })();

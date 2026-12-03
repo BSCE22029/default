@@ -32,7 +32,12 @@
 
   /* ---------- helpers ---------- */
   function toast(msg, bad) { $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
-  function persist(msg) { if (!DB.save()) toast('Could not save: browser storage is full or blocked. Changes will be lost on reload.', true); else if (msg) toast(msg); }
+  const remote = () => DB.mode === 'supabase';
+  /* Run a write, then re-read and redraw. Any refusal from the data layer is shown, not swallowed. */
+  async function run(write, msg, redraw = true) {
+    try { const out = await write(); await DB.refresh(); if (msg) toast(msg); if (redraw) render(); return { ok: true, out }; }
+    catch (e) { toast(e.message || 'Something went wrong.', true); return { ok: false }; }
+  }
   const go = h => { if (location.hash === h) render(); else location.hash = h; };
   function md(src) {
     return String(src || '').split(/```/).map((part, i) => {
@@ -67,12 +72,12 @@
     <form data-form="login"><label class="f">Email<input type="email" name="email" required autocomplete="username"/></label>
     <label class="f">Password<input type="password" name="password" required autocomplete="current-password"/></label>
     <button class="btn primary" style="width:100%">Sign in</button></form>
-    <div class="small" style="margin:1rem 0 .4rem">Explore with a demo account:</div>
-    <div class="row"><button class="btn sm" data-act="demo" data-id="u_student">Student</button><button class="btn sm" data-act="demo" data-id="u_teach">Instructor</button><button class="btn sm" data-act="demo" data-id="u_admin">Admin</button></div>
+    ${remote() ? '' : `<div class="small" style="margin:1rem 0 .4rem">Explore with a demo account:</div>
+    <div class="row"><button class="btn sm" data-act="demo" data-id="u_student">Student</button><button class="btn sm" data-act="demo" data-id="u_teach">Instructor</button><button class="btn sm" data-act="demo" data-id="u_admin">Admin</button></div>`}
     <details class="edit" style="margin-top:1rem"><summary>Create a student account</summary><form data-form="register">
       <label class="f">Full name<input type="text" name="name" required maxlength="60"/></label><label class="f">Email<input type="email" name="email" required maxlength="80"/></label>
       <label class="f">Password (6+ characters)<input type="password" name="password" required minlength="6" autocomplete="new-password"/></label><button class="btn">Create account</button></form></details>
-    <div class="notice" style="margin-top:.8rem">Portfolio demo: accounts and data are stored only in your browser. Do not use a real password. <a href="../../index.html#projects" style="color:var(--a2)">Back to portfolio</a></div>
+    <div class="notice" style="margin-top:.8rem">${remote() ? 'Accounts and course data are stored on a secure server. New accounts start as students.' : 'Portfolio demo: accounts and data are stored only in your browser. Do not use a real password.'} <a href="../../index.html#projects" style="color:var(--a2)">Back to portfolio</a></div>
   </div></div>`;
 
   V.dashboard = () => {
@@ -127,7 +132,7 @@
     } else if (it.type === 'quiz') {
       const used = attemptsOf(me.id, it.id).length, left = Math.max(0, it.attempts - used), b = best(me.id, it.id), r = quizResult && quizResult.itemId === it.id && quizResult.userId === me.id ? quizResult : null;
       const head = `<p class="muted">${it.questions.length} questions · pass mark ${c.passMark}% · ${it.attempts} attempts allowed${student ? ` · ${left} left${b !== null ? ` · best ${b}%` : ''}` : ' · preview only'}</p>`;
-      if (r) body = head + `<h2>You scored ${r.score}% (${r.correct}/${r.total}) <span class="tag ${r.score >= c.passMark ? 'good' : 'bad'}">${r.score >= c.passMark ? 'Passed' : 'Not passed'}</span></h2>` + it.questions.map((q, n) => `<div class="q"><h3>${n + 1}. ${esc(q.q)}</h3>${q.options.map((o, k) => { const chosen = (r.answers[q.id] || []).includes(k); const reveal = r.score >= c.passMark || left === 0; return `<div class="opt ${chosen ? (q.answer.includes(k) ? 'right' : 'wrong') : reveal && q.answer.includes(k) ? 'right' : ''}"><span>${chosen ? '●' : '○'}</span><span>${esc(o)}</span></div>`; }).join('')}${r.score >= c.passMark || left === 0 ? `<div class="small" style="margin-top:.4rem">${md(q.explain)}</div>` : ''}</div>`).join('') + (r.score < c.passMark && left > 0 ? `<p class="small">Correct answers are shown once you pass or use all attempts.</p><button class="btn primary" data-act="retry">Try again</button>` : '');
+      if (r) body = head + `<h2>You scored ${r.score}% (${r.correct}/${r.total}) <span class="tag ${r.score >= c.passMark ? 'good' : 'bad'}">${r.score >= c.passMark ? 'Passed' : 'Not passed'}</span></h2>` + it.questions.map((q, n) => `<div class="q"><h3>${n + 1}. ${esc(q.q)}</h3>${q.options.map((o, k) => { const chosen = (r.answers[q.id] || []).includes(k); const k_ = r.key && r.key[q.id]; return `<div class="opt ${k_ ? (k_.answer.includes(k) ? 'right' : chosen ? 'wrong' : '') : ''}"><span>${chosen ? '●' : '○'}</span><span>${esc(o)}</span></div>`; }).join('')}${r.key && r.key[q.id] && r.key[q.id].explain ? `<div class="small" style="margin-top:.4rem">${md(r.key[q.id].explain)}</div>` : ''}</div>`).join('') + (r.score < c.passMark && left > 0 ? `<p class="small">Correct answers are shown once you pass or use all attempts.</p><button class="btn primary" data-act="retry">Try again</button>` : '');
       else if (student && left === 0) body = head + `<p>You have used all attempts. Best score: <b>${b}%</b>.</p>`;
       else body = head + `<form data-form="quiz" data-c="${c.id}" data-id="${it.id}">${it.questions.map((q, n) => `<fieldset class="q"><legend><b>${n + 1}.</b> ${esc(q.q)} ${q.type === 'multi' ? '<span class="tag">choose all that apply</span>' : ''}</legend>${q.options.map((o, k) => `<label class="opt"><input type="${q.type === 'multi' ? 'checkbox' : 'radio'}" name="${q.id}" value="${k}"/><span>${esc(o)}</span></label>`).join('')}</fieldset>`).join('')}${student ? '<button class="btn primary">Submit quiz</button>' : ''}</form>`;
     } else {
@@ -163,7 +168,7 @@
     t(`Instructor: ${(user(c.instructorId) || {}).name || ''}`, 810, '26px system-ui'); t(`Certificate ID ${certId(c, me.id)} · not an accredited qualification`, 900, '20px ui-monospace,monospace', '#777');
   }
 
-  V.teach = () => `<div class="head"><h1>Manage courses</h1><button class="btn primary" data-act="newcourse">+ New course</button></div>
+  V.teach = () => `<div class="head"><h1>Manage courses</h1><div class="row">${remote() && !D().courses.length ? '<button class="btn" data-act="samples">Load sample courses</button>' : ''}<button class="btn primary" data-act="newcourse">+ New course</button></div></div>
     ${myTeaching().length ? `<div class="card scrollx"><table><tr><th>Course</th><th>Status</th><th>Items</th><th>Enrolled</th><th></th></tr>${myTeaching().map(c => `<tr><td>${esc(c.emoji)} <b>${esc(c.title)}</b><div class="small">${esc((user(c.instructorId) || {}).name)}</div></td><td><span class="tag ${c.published ? 'good' : 'warn'}">${c.published ? 'Published' : 'Draft'}</span></td><td>${items(c).length}</td><td>${D().enrollments.filter(e => e.courseId === c.id).length}</td><td><div class="row"><a class="btn sm" href="#/edit/${c.id}">Edit</a><a class="btn sm" href="#/gradebook/${c.id}">Gradebook</a><button class="btn sm" data-act="publish" data-id="${c.id}">${c.published ? 'Unpublish' : 'Publish'}</button><button class="btn sm danger" data-act="delcourse" data-id="${c.id}">Delete</button></div></td></tr>`).join('')}</table></div>` : empty('No courses yet. Create your first one.')}`;
 
   const qText = qs => qs.map(q => `? ${q.q}\n${q.options.map((o, k) => `${q.answer.includes(k) ? '*' : '-'} ${o}`).join('\n')}${q.explain ? '\n= ' + q.explain : ''}`).join('\n\n');
@@ -216,11 +221,11 @@
   };
 
   V.users = () => me.role !== 'admin' ? empty('Admins only.') : `<div class="head"><h1>Users</h1><span class="tag">${D().users.length} accounts</span></div><div class="card scrollx"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr>${D().users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td><select data-change="role" data-id="${u.id}" ${u.id === me.id ? 'disabled' : ''} aria-label="Role">${['student', 'instructor', 'admin'].map(r => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td><td><span class="tag ${u.active ? 'good' : 'bad'}">${u.active ? 'Active' : 'Disabled'}</span></td><td>${u.id === me.id ? '<span class="small">you</span>' : `<button class="btn sm" data-act="toggle" data-id="${u.id}">${u.active ? 'Disable' : 'Enable'}</button>`}</td></tr>`).join('')}</table></div>
-    <div class="card"><h2>Add a user</h2><form data-form="adduser" class="grid g4"><input type="text" name="name" required placeholder="Full name" aria-label="Full name"/><input type="email" name="email" required placeholder="Email" aria-label="Email"/><input type="password" name="password" required minlength="6" placeholder="Temporary password" autocomplete="new-password" aria-label="Temporary password"/><select name="role" aria-label="Role"><option>student</option><option>instructor</option><option>admin</option></select><button class="btn primary">Add user</button></form></div>
-    <div class="card"><h2>Data</h2><div class="row"><button class="btn" data-act="export">Export backup (JSON)</button><label class="btn">Import backup<input type="file" id="import" accept="application/json,.json" hidden/></label><button class="btn danger" data-act="reset">Reset demo data</button></div></div>`;
+    ${remote() ? '<div class="notice" style="margin-top:1rem">New people register themselves from the sign-in page; change their role here. Back up the database from the Supabase dashboard.</div>' : `<div class="card"><h2>Add a user</h2><form data-form="adduser" class="grid g4"><input type="text" name="name" required placeholder="Full name" aria-label="Full name"/><input type="email" name="email" required placeholder="Email" aria-label="Email"/><input type="password" name="password" required minlength="6" placeholder="Temporary password" autocomplete="new-password" aria-label="Temporary password"/><select name="role" aria-label="Role"><option>student</option><option>instructor</option><option>admin</option></select><button class="btn primary">Add user</button></form></div>
+    <div class="card"><h2>Data</h2><div class="row"><button class="btn" data-act="export">Export backup (JSON)</button><label class="btn">Import backup<input type="file" id="import" accept="application/json,.json" hidden/></label><button class="btn danger" data-act="reset">Reset demo data</button></div></div>`}`;
 
   V.profile = () => `<div class="head"><h1>My profile</h1></div><div class="card" style="max-width:480px"><form data-form="profile"><label class="f">Name<input type="text" name="name" value="${esc(me.name)}" required maxlength="60"/></label><label class="f">Email<input type="email" value="${esc(me.email)}" disabled/></label><label class="f">New password (leave blank to keep)<input type="password" name="password" minlength="6" autocomplete="new-password"/></label><button class="btn primary">Save</button></form></div>
-    <div class="notice" style="max-width:480px;margin-top:1rem">This is a browser-only demo. Passwords are hashed, but anyone with access to this browser can read or change the data. A production LMS needs a server to enforce logins and permissions.</div>`;
+    <div class="notice" style="max-width:480px;margin-top:1rem">${remote() ? 'Your account is managed by Supabase Auth, and permissions are enforced by the database.' : 'This is a browser-only demo. Passwords are hashed, but anyone with access to this browser can read or change the data. A production LMS needs a server to enforce logins and permissions.'}</div>`;
 
   /* ---------- router ---------- */
   function nav() {
@@ -233,8 +238,8 @@
       <div class="foot"><b>${esc(me.name)}</b><div class="small" style="text-transform:capitalize">${esc(me.role)}</div><div class="row" style="margin-top:.5rem"><button class="btn sm" data-act="theme">Theme</button><button class="btn sm" data-act="logout">Sign out</button></div><div style="margin-top:.6rem"><a class="small" href="../../index.html#projects">← Portfolio</a></div></div></aside>`;
   }
   function render() {
-    const id = DB.session.get(); me = id ? user(id) : null;
-    if (me && !me.active) { DB.session.set(null); me = null; }
+    const id = DB.userId(); me = id ? user(id) : null;
+    if (me && !me.active) { DB.logout(); me = null; }
     if (!me) { $('#app').innerHTML = V.login(); return; }
     const [, view = 'dashboard', a, b] = location.hash.split('/');
     const open = $$('details.edit[open]').map(d => d.id).filter(Boolean);
@@ -246,73 +251,80 @@
   /* ---------- actions ---------- */
   const teachable = cid => { const c = course(cid); return c && canTeach(c) ? c : null; };
   const findItem = (c, iid) => { for (const m of c.modules) { const i = m.items.findIndex(x => x.id === iid); if (i >= 0) return { m, i, it: m.items[i] }; } return null; };
-  function purgeItems(ids) { const s = new Set(ids); ['attempts', 'submissions', 'posts'].forEach(k => (D()[k] = D()[k].filter(x => !s.has(x.itemId)))); }
   function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); }
-  const csvCell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const csvCell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const blank = t => t === 'lesson' ? { type: t, title: 'New lesson', minutes: 5, videoUrl: '', body: '## Heading\nWrite your lesson here.' }
+    : t === 'quiz' ? { type: t, title: 'New quiz', attempts: 3, body: '', questions: [{ id: DB.uid('q'), type: 'single', q: 'Your question?', options: ['Right answer', 'Wrong answer'], answer: [0], explain: '' }] }
+      : { type: 'assignment', title: 'New assignment', points: 100, body: 'Describe the task.' };
 
   const ACT = {
-    demo(el) { const u = user(el.dataset.id); if (!u || !u.active) return toast('That demo account is unavailable. Reset the browser data.', true); DB.session.set(u.id); go('#/dashboard'); },
-    logout() { DB.session.set(null); quizResult = null; go('#/login'); },
+    async demo(el) { try { DB.demoLogin(el.dataset.id); go('#/dashboard'); } catch (e) { toast(e.message, true); } },
+    async logout() { await DB.logout(); quizResult = null; go('#/login'); },
     menu() { $('#side').classList.toggle('open'); },
     theme() { const light = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = light ? 'light' : 'dark'; try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) { /* ignore */ } },
-    enrol(el) { const c = course(el.dataset.id); if (me.role !== 'student' || !c || !c.published || enrol(me.id, c.id)) return; D().enrollments.push({ userId: me.id, courseId: c.id, at: Date.now(), done: {} }); persist('Enrolled. Happy learning!'); render(); },
-    unenrol(el) { if (!confirm('Leave this course? Your lesson ticks are removed; quiz scores and submissions are kept.')) return; D().enrollments = D().enrollments.filter(e => !(e.userId === me.id && e.courseId === el.dataset.id)); persist('You left the course.'); render(); },
-    complete(el) { const e = enrol(me.id, el.dataset.c); if (!e) return; if (e.done[el.dataset.id]) delete e.done[el.dataset.id]; else e.done[el.dataset.id] = true; persist(); render(); },
+    async enrol(el) { const c = course(el.dataset.id); if (me.role !== 'student' || !c || !c.published || enrol(me.id, c.id)) return; await run(() => DB.enrol(c.id), 'Enrolled. Happy learning!'); },
+    async unenrol(el) { if (!confirm('Leave this course? Your lesson ticks may be removed; quiz scores and submissions are kept.')) return; await run(() => DB.unenrol(el.dataset.id), 'You left the course.'); },
+    async complete(el) { const e = enrol(me.id, el.dataset.c); if (!e) return; await run(() => DB.setDone(el.dataset.c, el.dataset.id, !e.done[el.dataset.id])); },
     retry() { quizResult = null; render(); },
-    delpost(el) { const p = D().posts.find(x => x.id === el.dataset.id); if (!p || (p.userId !== me.id && !teachable(p.courseId))) return; D().posts = D().posts.filter(x => x !== p); persist(); render(); },
+    async delpost(el) { const p = D().posts.find(x => x.id === el.dataset.id); if (!p || (p.userId !== me.id && !teachable(p.courseId))) return; await run(() => DB.deletePost(p.id)); },
     dlcert() { const cv = $('#cert'); const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'certificate.png'; a.click(); },
-    newcourse() { if (me.role === 'student') return; const c = { id: DB.uid('c'), title: 'Untitled course', subtitle: '', description: '', category: 'General', level: 'Beginner', emoji: '📘', color: '#4338ca', instructorId: me.id, published: false, passMark: 60, modules: [{ id: DB.uid('m'), title: 'Module 1', items: [] }] }; D().courses.push(c); persist('Draft created.'); go('#/edit/' + c.id); },
-    publish(el) { const c = teachable(el.dataset.id); if (!c) return; if (!c.published && !items(c).length) return toast('Add at least one item before publishing.', true); c.published = !c.published; persist(c.published ? 'Course published.' : 'Course moved to draft.'); render(); },
-    delcourse(el) { const c = teachable(el.dataset.id); if (!c || !confirm(`Delete "${c.title}" with all its enrolments and grades? This cannot be undone.`)) return; D().courses = D().courses.filter(x => x !== c); ['enrollments', 'attempts', 'submissions', 'posts', 'announcements'].forEach(k => (D()[k] = D()[k].filter(x => x.courseId !== c.id))); persist('Course deleted.'); render(); },
-    addmodule(el) { const c = teachable(el.dataset.c); if (!c) return; c.modules.push({ id: DB.uid('m'), title: 'Module ' + (c.modules.length + 1), items: [] }); persist(); render(); },
-    delmodule(el) { const c = teachable(el.dataset.c); if (!c) return; const m = c.modules.find(x => x.id === el.dataset.id); if (!m || (m.items.length && !confirm('Delete this module and everything in it?'))) return; purgeItems(m.items.map(i => i.id)); c.modules = c.modules.filter(x => x !== m); persist(); render(); },
-    additem(el) { const c = teachable(el.dataset.c); if (!c) return; const m = c.modules.find(x => x.id === el.dataset.id), t = el.dataset.t, id = DB.uid('it'); const it = t === 'lesson' ? { id, type: t, title: 'New lesson', minutes: 5, videoUrl: '', body: '## Heading\nWrite your lesson here.' } : t === 'quiz' ? { id, type: t, title: 'New quiz', attempts: 3, body: '', questions: [{ id: DB.uid('q'), type: 'single', q: 'Your question?', options: ['Right answer', 'Wrong answer'], answer: [0], explain: '' }] } : { id, type: t, title: 'New assignment', points: 100, body: 'Describe the task.' }; m.items.push(it); persist(); render(); const d = document.getElementById('d-' + id); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } },
-    delitem(el) { const c = teachable(el.dataset.c); if (!c) return; const f = findItem(c, el.dataset.id); if (!f || !confirm(`Delete "${f.it.title}"?`)) return; purgeItems([f.it.id]); f.m.items.splice(f.i, 1); persist(); render(); },
-    move(el) { const c = teachable(el.dataset.c); if (!c) return; const f = findItem(c, el.dataset.id), j = f.i + +el.dataset.d; if (j < 0 || j >= f.m.items.length) return; [f.m.items[f.i], f.m.items[j]] = [f.m.items[j], f.m.items[f.i]]; persist(); render(); },
+    async newcourse() { if (me.role === 'student') return; const r = await run(() => DB.createCourse(), 'Draft created.', false); if (r.ok) go('#/edit/' + r.out); },
+    async publish(el) { const c = teachable(el.dataset.id); if (!c) return; if (!c.published && !items(c).length) return toast('Add at least one item before publishing.', true); await run(() => DB.updateCourse(c.id, { published: !c.published }), c.published ? 'Course moved to draft.' : 'Course published.'); },
+    async delcourse(el) { const c = teachable(el.dataset.id); if (!c || !confirm(`Delete "${c.title}" with all its enrolments and grades? This cannot be undone.`)) return; await run(() => DB.deleteCourse(c.id), 'Course deleted.'); },
+    async addmodule(el) { const c = teachable(el.dataset.c); if (c) await run(() => DB.addModule(c.id)); },
+    async delmodule(el) { const c = teachable(el.dataset.c); if (!c) return; const m = c.modules.find(x => x.id === el.dataset.id); if (!m || (m.items.length && !confirm('Delete this module and everything in it?'))) return; await run(() => DB.deleteModule(c.id, m.id)); },
+    async additem(el) { const c = teachable(el.dataset.c); if (!c) return; const r = await run(() => DB.addItem(c.id, el.dataset.id, blank(el.dataset.t))); if (r.ok) { const d = document.getElementById('d-' + r.out); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } } },
+    async delitem(el) { const c = teachable(el.dataset.c); if (!c) return; const f = findItem(c, el.dataset.id); if (!f || !confirm(`Delete "${f.it.title}"?`)) return; await run(() => DB.deleteItem(c.id, f.it.id)); },
+    async move(el) { const c = teachable(el.dataset.c); if (c) await run(() => DB.moveItem(c.id, el.dataset.id, +el.dataset.d)); },
     csv(el) { const c = teachable(el.dataset.id); if (!c) return; const { graded, rows } = gradeRows(c); const lines = [['Name', 'Email', 'Progress %', ...graded.map(i => i.title), 'Average'], ...rows.map(r => [r.name, r.email, r.progress, ...r.marks, r.total ?? ''])]; download('gradebook.csv', lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'text/csv'); },
-    toggle(el) { if (me.role !== 'admin') return; const u = user(el.dataset.id); if (!u || u.id === me.id) return; u.active = !u.active; persist(); render(); },
+    async toggle(el) { if (me.role !== 'admin') return; const u = user(el.dataset.id); if (!u || u.id === me.id) return; await run(() => DB.setUser(u.id, { active: !u.active })); },
     export() { if (me.role !== 'admin') return; download('lms-backup.json', JSON.stringify(D(), null, 2), 'application/json'); },
-    async reset() { if (me.role !== 'admin' || !confirm('Replace all data with the original demo data?')) return; await DB.reset(); toast('Demo data restored.'); render(); },
+    async reset() { if (me.role !== 'admin' || remote() || !confirm('Replace all data with the original demo data?')) return; await run(() => DB.reset(), 'Demo data restored.'); },
+    async samples(el) { if (me.role === 'student' || !remote()) return; el.disabled = true; await run(() => DB.loadSamples(), 'Sample courses added.'); },
   };
 
   const FORM = {
-    async login(f) { const email = f.email.value.trim().toLowerCase(), h = await DB.hash(f.password.value), u = D().users.find(x => x.email.toLowerCase() === email); if (!u || u.pass !== h) return toast('Email or password is incorrect.', true); if (!u.active) return toast('This account is disabled.', true); DB.session.set(u.id); go('#/dashboard'); },
-    async register(f) { const u = await createUser(f.elements.name.value, f.email.value, f.password.value, 'student'); if (!u) return; DB.session.set(u.id); go('#/courses'); },
-    async adduser(f) { if (me.role !== 'admin') return; if (await createUser(f.elements.name.value, f.email.value, f.password.value, f.elements.role.value)) { toast('User added.'); render(); } },
-    async profile(f) { me.name = f.elements.name.value.trim() || me.name; if (f.password.value) me.pass = await DB.hash(f.password.value); persist('Profile saved.'); render(); },
-    quiz(f) {
-      const c = course(f.dataset.c), it = items(c).find(i => i.id === f.dataset.id); if (me.role !== 'student' || !enrol(me.id, c.id) || attemptsOf(me.id, it.id).length >= it.attempts) return;
-      const answers = {}; let correct = 0, blank = 0;
-      it.questions.forEach(q => { const picked = [...f.querySelectorAll(`input[name="${q.id}"]:checked`)].map(i => +i.value); answers[q.id] = picked; if (!picked.length) blank++; if (picked.length === q.answer.length && q.answer.every(a => picked.includes(a))) correct++; });
-      if (blank && !confirm(`${blank} question${blank > 1 ? 's are' : ' is'} unanswered. Submit anyway? This uses an attempt.`)) return;
-      const score = Math.round((100 * correct) / it.questions.length);
-      D().attempts.push({ id: DB.uid('at'), userId: me.id, courseId: c.id, itemId: it.id, score, correct, total: it.questions.length, at: Date.now() });
-      quizResult = { userId: me.id, itemId: it.id, answers, score, correct, total: it.questions.length }; persist(); render(); window.scrollTo(0, 0);
-    },
-    submit(f) { const cid = f.dataset.c, iid = f.dataset.id, text = f.elements.text.value.trim(); if (me.role !== 'student' || !enrol(me.id, cid) || !text) return; const s = submission(me.id, iid); if (s) Object.assign(s, { text, at: Date.now(), grade: null, feedback: '' }); else D().submissions.push({ id: DB.uid('sb'), userId: me.id, courseId: cid, itemId: iid, text, at: Date.now(), grade: null, feedback: '' }); persist('Submitted. Your instructor will grade it.'); render(); },
-    post(f) { const text = f.elements.text.value.trim(); if (!text || (!enrol(me.id, f.dataset.c) && !teachable(f.dataset.c))) return; D().posts.push({ id: DB.uid('p'), courseId: f.dataset.c, itemId: f.dataset.id, userId: me.id, text, at: Date.now() }); persist(); render(); },
-    grade(f) { const s = D().submissions.find(x => x.id === f.dataset.id); if (!s || !teachable(s.courseId)) return; const it = items(course(s.courseId)).find(i => i.id === s.itemId), g = Number(f.elements.grade.value); if (!(g >= 0 && g <= it.points)) return toast(`Grade must be between 0 and ${it.points}.`, true); s.grade = g; s.feedback = f.elements.feedback.value.trim(); persist('Grade saved.'); render(); },
-    course(f) { const c = teachable(f.dataset.id); if (!c) return; ['title', 'subtitle', 'description', 'category', 'level', 'emoji'].forEach(k => (c[k] = f.elements[k].value.trim())); c.title = c.title || 'Untitled course'; c.passMark = Math.min(100, Math.max(1, +f.elements.passMark.value || 60)); if (me.role === 'admin' && f.elements.instructorId) c.instructorId = f.elements.instructorId.value; persist('Course saved.'); render(); },
-    module(f) { const c = teachable(f.dataset.c); if (!c) return; const m = c.modules.find(x => x.id === f.dataset.id); m.title = f.elements.title.value.trim() || m.title; persist('Module renamed.'); render(); },
-    item(f) {
-      const c = teachable(f.dataset.c); if (!c) return; const { it } = findItem(c, f.dataset.id);
+    async login(f) { try { await DB.login(f.elements.email.value, f.elements.password.value); go('#/dashboard'); } catch (e) { toast(e.message, true); } },
+    async register(f) {
       try {
-        const questions = it.type === 'quiz' ? parseQuestions(f.elements.questions.value) : null;
-        it.title = f.elements.title.value.trim() || it.title;
-        if (it.type === 'lesson') { it.minutes = Math.max(1, +f.elements.minutes.value || 5); it.videoUrl = f.elements.videoUrl.value.trim(); it.body = f.elements.body.value; }
-        if (it.type === 'quiz') { it.attempts = Math.max(1, +f.elements.attempts.value || 1); it.questions = questions; }
-        if (it.type === 'assignment') { it.points = Math.max(1, +f.elements.points.value || 100); it.body = f.elements.body.value; }
-        persist('Saved.'); render();
+        const r = await DB.register(f.elements.name.value, f.elements.email.value, f.elements.password.value);
+        if (r.confirm) { f.reset(); toast('Check your email and click the confirmation link, then sign in.'); } else go('#/courses');
       } catch (e) { toast(e.message, true); }
     },
-    announce(f) { const c = teachable(f.dataset.c), text = f.elements.text.value.trim(); if (!c || !text) return; D().announcements.push({ id: DB.uid('an'), courseId: c.id, userId: me.id, text, at: Date.now() }); persist('Announcement published.'); render(); },
+    async adduser(f) { if (me.role !== 'admin' || remote()) return; const v = f.elements; await run(() => DB.addUser(v.name.value, v.email.value, v.password.value, v.role.value), 'User added.'); },
+    async profile(f) { await run(() => DB.saveProfile(f.elements.name.value.trim(), f.elements.password.value), 'Profile saved.'); },
+    async quiz(f) {
+      const c = course(f.dataset.c), it = items(c).find(i => i.id === f.dataset.id); if (me.role !== 'student' || !enrol(me.id, c.id) || attemptsOf(me.id, it.id).length >= it.attempts) return;
+      const answers = {}; let empty_ = 0;
+      it.questions.forEach(q => { answers[q.id] = [...f.querySelectorAll(`input[name="${q.id}"]:checked`)].map(i => +i.value); if (!answers[q.id].length) empty_++; });
+      if (empty_ && !confirm(`${empty_} question${empty_ > 1 ? 's are' : ' is'} unanswered. Submit anyway? This uses an attempt.`)) return;
+      f.querySelector('button').disabled = true;
+      const r = await run(() => DB.submitQuiz(c.id, it.id, answers), '', false);
+      if (r.ok) quizResult = { userId: me.id, itemId: it.id, answers, ...r.out };
+      render(); window.scrollTo(0, 0);
+    },
+    async submit(f) { const cid = f.dataset.c, text = f.elements.text.value.trim(); if (me.role !== 'student' || !enrol(me.id, cid) || !text) return; await run(() => DB.submitAssignment(cid, f.dataset.id, text), 'Submitted. Your instructor will grade it.'); },
+    async post(f) { const text = f.elements.text.value.trim(); if (!text || (!enrol(me.id, f.dataset.c) && !teachable(f.dataset.c))) return; await run(() => DB.addPost(f.dataset.c, f.dataset.id, text)); },
+    async grade(f) { const s = D().submissions.find(x => x.id === f.dataset.id); if (!s || !teachable(s.courseId)) return; const it = items(course(s.courseId)).find(i => i.id === s.itemId), g = Number(f.elements.grade.value); if (!(g >= 0 && g <= it.points)) return toast(`Grade must be between 0 and ${it.points}.`, true); await run(() => DB.grade(s.id, g, f.elements.feedback.value.trim()), 'Grade saved.'); },
+    async course(f) {
+      const c = teachable(f.dataset.id); if (!c) return; const v = f.elements, patch = {};
+      ['title', 'subtitle', 'description', 'category', 'level', 'emoji'].forEach(k => (patch[k] = v[k].value.trim()));
+      patch.title = patch.title || 'Untitled course'; patch.passMark = Math.min(100, Math.max(1, Math.round(+v.passMark.value) || 60));
+      if (me.role === 'admin' && v.instructorId) patch.instructorId = v.instructorId.value;
+      await run(() => DB.updateCourse(c.id, patch), 'Course saved.');
+    },
+    async module(f) { const c = teachable(f.dataset.c), title = f.elements.title.value.trim(); if (c && title) await run(() => DB.renameModule(c.id, f.dataset.id, title), 'Module renamed.'); },
+    async item(f) {
+      const c = teachable(f.dataset.c); if (!c) return; const { it } = findItem(c, f.dataset.id), v = f.elements, patch = { title: v.title.value.trim() || it.title };
+      try {
+        if (it.type === 'lesson') Object.assign(patch, { minutes: Math.max(1, Math.round(+v.minutes.value) || 5), videoUrl: v.videoUrl.value.trim(), body: v.body.value });
+        if (it.type === 'quiz') Object.assign(patch, { attempts: Math.min(20, Math.max(1, Math.round(+v.attempts.value) || 1)), questions: parseQuestions(v.questions.value) });
+        if (it.type === 'assignment') Object.assign(patch, { points: Math.min(1000, Math.max(1, Math.round(+v.points.value) || 100)), body: v.body.value });
+      } catch (e) { return toast(e.message, true); }
+      await run(() => DB.saveItem(c.id, it.id, patch), 'Saved.');
+    },
+    async announce(f) { const c = teachable(f.dataset.c), text = f.elements.text.value.trim(); if (c && text) await run(() => DB.announce(c.id, text), 'Announcement published.'); },
   };
-  async function createUser(name, email, password, role) {
-    name = name.trim(); email = email.trim().toLowerCase();
-    if (!name || !email || password.length < 6) { toast('Fill in every field; the password needs 6 or more characters.', true); return null; }
-    if (D().users.some(u => u.email.toLowerCase() === email)) { toast('An account with that email already exists.', true); return null; }
-    const u = { id: DB.uid('u'), name, email, pass: await DB.hash(password), role, active: true, created: Date.now() }; D().users.push(u); persist(); return u;
-  }
 
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && !el.disabled && ACT[el.dataset.act]) { e.preventDefault(); ACT[el.dataset.act](el); } });
   document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); FORM[f.dataset.form](f); });
@@ -320,10 +332,11 @@
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'fc') filterCourses();
-    if (t.dataset.change === 'role' && me.role === 'admin') { const u = user(t.dataset.id); if (u && u.id !== me.id) { u.role = t.value; persist('Role updated.'); render(); } }
-    if (t.id === 'import' && t.files[0] && me.role === 'admin') { const rd = new FileReader(); rd.onload = () => { try { const d = JSON.parse(rd.result); if (!confirm('Replace all current data with this backup?')) return; DB.replace(d); toast('Backup imported.'); render(); } catch (err) { toast(err.message || 'Could not read that file.', true); } }; rd.readAsText(t.files[0]); }
+    if (t.dataset.change === 'role' && me.role === 'admin') { const u = user(t.dataset.id); if (u && u.id !== me.id) run(() => DB.setUser(u.id, { role: t.value }), 'Role updated.'); }
+    if (t.id === 'import' && t.files[0] && me.role === 'admin') { const rd = new FileReader(); rd.onload = () => { try { const d = JSON.parse(rd.result); if (!confirm('Replace all current data with this backup?')) return; DB.replace(d); toast('Backup imported.'); render(); } catch (err) { toast('Could not read that file as an LMS backup.', true); } }; rd.readAsText(t.files[0]); }
   });
-  window.addEventListener('hashchange', () => { quizResult = null; render(); window.scrollTo(0, 0); });
+  /* On a server, other people change things, so re-read when the page changes. */
+  window.addEventListener('hashchange', async () => { quizResult = null; render(); window.scrollTo(0, 0); if (remote() && DB.userId()) { try { await DB.refresh(); render(); } catch (e) { toast(e.message, true); } } });
 
-  DB.init().then(render);
+  DB.init().then(render).catch(e => { $('#app').innerHTML = `<div class="login"><div class="card"><h2>Could not start</h2><p class="muted">${esc(e.message)}</p></div></div>`; });
 })();
