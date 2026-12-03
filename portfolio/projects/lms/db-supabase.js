@@ -7,7 +7,9 @@
   const base = window.DB;
   const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
   const empty = () => ({ users: [], courses: [], enrollments: [], attempts: [], submissions: [], posts: [], announcements: [] });
-  let sb = null, uid = null, mem = empty();
+  let sb = null, uid = null, mem = empty(), recovery = false;
+  const FLAG = 'lms_recovery';
+  const setRecovery = on => { recovery = on; try { if (on) sessionStorage.setItem(FLAG, '1'); else sessionStorage.removeItem(FLAG); } catch (e) { /* storage blocked */ } };
 
   function secretKey(k) {
     if (k.startsWith('sb_secret_')) return true;
@@ -84,8 +86,16 @@
     refresh,
     async init() {
       if (secretKey(cfg.anonKey)) throw new Error('config.js contains a SECRET key. Remove it, revoke it in Supabase, and use the anon (publishable) key.');
-      await loadLib(); sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+      await loadLib();
+      /* Read the address before the library consumes it: a reset link arrives as #...type=recovery */
+      const address = String(location.hash || '');
+      try { recovery = sessionStorage.getItem(FLAG) === '1'; } catch (e) { /* storage blocked */ }
+      if (/type=recovery/.test(address)) setRecovery(true);
+      if (/error_code=|error=access_denied/.test(address)) window.DB.notice = 'That email link has expired or was already used. Request a new one.';
+      sb = window.supabase.createClient(cfg.url, cfg.anonKey);
+      sb.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') setRecovery(true); });
       const { data } = await sb.auth.getSession();
+      if (!data.session) setRecovery(false);
       if (data.session) { try { await enter(data.session.user); } catch (e) { await sb.auth.signOut(); uid = null; mem = empty(); } }
       return mem;
     },
@@ -96,7 +106,13 @@
       if (!d.session) return { confirm: true };
       await enter(d.user); return {};
     },
-    async logout() { await sb.auth.signOut(); uid = null; mem = empty(); },
+    async logout() { setRecovery(false); await sb.auth.signOut(); uid = null; mem = empty(); },
+    recovering: () => recovery,
+    async requestReset(email) { await q(sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.href.split('#')[0] })); return { sent: true }; },
+    async completeReset(code, password) {
+      if (!recovery || !uid) throw new Error('Open the reset link from your email first.');
+      await q(sb.auth.updateUser({ password })); setRecovery(false);
+    },
     async setUser(id, patch) { const u = mem.users.find(x => x.id === id); if (!u) throw new Error('User not found.'); await rpc('lms_admin_set', { p_user: id, p_role: patch.role ?? u.role, p_active: patch.active ?? u.active }); },
     async saveProfile(name, password) { if (name) await rpc('lms_set_name', { p_name: name }); if (password) await q(sb.auth.updateUser({ password })); },
 

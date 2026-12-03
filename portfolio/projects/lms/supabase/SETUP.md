@@ -31,7 +31,9 @@ another app (such as a CRM), those people would become signed-in users of that a
 - **Confirmation emails:** Supabase asks new users to confirm their email by default. Its built-in mail
   service sends only a few messages per hour, so set up your own SMTP under *Authentication* before
   inviting a class.
-- **Passwords:** there is no "forgot password" screen yet. Reset one from *Authentication → Users*.
+- **Forgotten passwords:** *Forgot password?* on the sign-in page emails a reset link back to the Redirect
+  URL set in step 3. The link must be opened in a browser, and reset emails count against the email limit
+  above.
 - **Backups:** use the Supabase dashboard. The in-app backup and restore exist only in demo mode.
 - **Free plan:** Supabase pauses free projects after a period of inactivity.
 - **Scale:** the app loads everything a user may see after each change. That suits a few courses and a

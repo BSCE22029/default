@@ -121,6 +121,8 @@
   };
   const me = () => need(mem.users.find(u => u.id === session.get() && u.active), 'Please sign in again.');
 
+  let pendingReset = null;   // kept in memory only: { userId, code, expires, tries }
+
   /* Every write the app makes goes through these methods. db-supabase.js provides the same set. */
   window.DB = {
     mode: 'local', uid, hash, defaults: courses,
@@ -137,6 +139,21 @@
     },
     demoLogin(id) { need(mem.users.find(u => u.id === id && u.active), 'That demo account is unavailable. Reset the browser data.'); session.set(id); },
     async logout() { session.set(null); },
+    recovering: () => false,
+    async requestReset(email) {
+      const u = mem.users.find(x => x.email.toLowerCase() === email.trim().toLowerCase() && x.active);
+      const n = new Uint32Array(1); crypto.getRandomValues(n);
+      const code = String(n[0] % 1000000).padStart(6, '0');
+      pendingReset = u ? { userId: u.id, code, expires: Date.now() + 10 * 60000, tries: 0 } : null;
+      return { demoCode: u ? code : null };
+    },
+    async completeReset(code, password) {
+      need(password.length >= 6, 'The password needs 6 or more characters.');
+      const p = pendingReset; need(p && Date.now() < p.expires, 'That code has expired. Request a new one.');
+      if (++p.tries > 5) { pendingReset = null; throw new Error('Too many wrong codes. Request a new one.'); }
+      need(code.trim() === p.code, 'That code is not correct.');
+      const u = need(mem.users.find(x => x.id === p.userId), 'Account not found.'); u.pass = await hash(password); pendingReset = null; commit();
+    },
     async addUser(name, email, password, role) {
       name = name.trim(); email = email.trim().toLowerCase();
       need(name && email && password.length >= 6, 'Fill in every field; the password needs 6 or more characters.');

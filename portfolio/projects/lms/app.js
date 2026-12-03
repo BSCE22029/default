@@ -5,7 +5,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const D = () => DB.data;
   const date = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  let me = null, quizResult = null;
+  let me = null, quizResult = null, reset = null;
 
   /* ---------- queries ---------- */
   const user = id => D().users.find(u => u.id === id);
@@ -72,6 +72,7 @@
     <form data-form="login"><label class="f">Email<input type="email" name="email" required autocomplete="username"/></label>
     <label class="f">Password<input type="password" name="password" required autocomplete="current-password"/></label>
     <button class="btn primary" style="width:100%">Sign in</button></form>
+    <p style="text-align:right;margin-top:.5rem"><a class="small" href="#/forgot" style="color:var(--a2)">Forgot password?</a></p>
     ${remote() ? '' : `<div class="small" style="margin:1rem 0 .4rem">Explore with a demo account:</div>
     <div class="row"><button class="btn sm" data-act="demo" data-id="u_student">Student</button><button class="btn sm" data-act="demo" data-id="u_teach">Instructor</button><button class="btn sm" data-act="demo" data-id="u_admin">Admin</button></div>`}
     <details class="edit" style="margin-top:1rem"><summary>Create a student account</summary><form data-form="register">
@@ -79,6 +80,20 @@
       <label class="f">Password (6+ characters)<input type="password" name="password" required minlength="6" autocomplete="new-password"/></label><button class="btn">Create account</button></form></details>
     <div class="notice" style="margin-top:.8rem">${remote() ? 'Accounts and course data are stored on a secure server. New accounts start as students.' : 'Portfolio demo: accounts and data are stored only in your browser. Do not use a real password.'} <a href="../../index.html#projects" style="color:var(--a2)">Back to portfolio</a></div>
   </div></div>`;
+
+  const passwordFields = () => `<label class="f">New password (6+ characters)<input type="password" name="password" required minlength="6" autocomplete="new-password"/></label>
+    <label class="f">Repeat the new password<input type="password" name="confirm" required minlength="6" autocomplete="new-password"/></label>`;
+  const authCard = inner => `<div class="login"><div class="card"><div class="brand"><i>🎓</i>LearnHub LMS</div>${inner}</div></div>`;
+  V.forgot = () => {
+    const back = '<p style="margin-top:.9rem"><a class="small" href="#/login" style="color:var(--a2)">← Back to sign in</a></p>';
+    if (!reset) return authCard(`<h2>Forgot your password?</h2><p class="small" style="margin-bottom:.8rem">Enter your account email and we will start a reset.</p>
+      <form data-form="forgot"><label class="f">Email<input type="email" name="email" required autocomplete="username"/></label><button class="btn primary" style="width:100%">${remote() ? 'Email me a reset link' : 'Get a reset code'}</button></form>${back}`);
+    if (reset.sent) return authCard(`<h2>Check your email</h2><p class="small">If an account exists for <b>${esc(reset.email)}</b>, a reset link is on its way. Open it in this browser, then choose a new password. Check the spam folder too.</p><p style="margin-top:.8rem"><button class="btn sm" data-act="restartreset">Use a different email</button></p>${back}`);
+    return authCard(`<h2>Enter your reset code</h2><div class="notice" style="margin-bottom:.8rem">${reset.demoCode ? `Demo mode has no email server, so your code is shown here: <b style="font-size:1.1rem;letter-spacing:.15em">${esc(reset.demoCode)}</b>. It expires in 10 minutes.` : 'No active account uses that email, so no code was created.'}</div>
+      <form data-form="resetcode"><label class="f">6-digit code<input type="text" name="code" required inputmode="numeric" maxlength="6" autocomplete="one-time-code"/></label>${passwordFields()}<button class="btn primary" style="width:100%">Change password</button></form><p style="margin-top:.8rem"><button class="btn sm" data-act="restartreset">Start again</button></p>${back}`);
+  };
+  V.newpassword = () => authCard(`<h2>Choose a new password</h2><p class="small" style="margin-bottom:.8rem">Signed in from your reset link as <b>${esc(me.email)}</b>.</p>
+    <form data-form="newpass">${passwordFields()}<button class="btn primary" style="width:100%">Save new password</button></form><p style="margin-top:.8rem"><button class="btn sm" data-act="logout">Cancel and sign out</button></p>`);
 
   V.dashboard = () => {
     if (me.role === 'student') {
@@ -240,10 +255,12 @@
   function render() {
     const id = DB.userId(); me = id ? user(id) : null;
     if (me && !me.active) { DB.logout(); me = null; }
-    if (!me) { $('#app').innerHTML = V.login(); return; }
     const [, view = 'dashboard', a, b] = location.hash.split('/');
+    if (view !== 'forgot') reset = null;
+    if (!me) { $('#app').innerHTML = view === 'forgot' ? V.forgot() : V.login(); return; }
+    if (DB.recovering()) { $('#app').innerHTML = V.newpassword(); return; }
     const open = $$('details.edit[open]').map(d => d.id).filter(Boolean);
-    const body = Object.prototype.hasOwnProperty.call(V, view) && view !== 'login' ? V[view](a, b) : V.dashboard();
+    const body = Object.prototype.hasOwnProperty.call(V, view) && !['login', 'forgot', 'newpassword'].includes(view) ? V[view](a, b) : V.dashboard();
     $('#app').innerHTML = `<div class="shell">${nav()}<main class="main">${body}</main></div>`;
     open.forEach(d => { const el = document.getElementById(d); if (el) el.open = true; });
   }
@@ -261,6 +278,7 @@
     async demo(el) { try { DB.demoLogin(el.dataset.id); go('#/dashboard'); } catch (e) { toast(e.message, true); } },
     async logout() { await DB.logout(); quizResult = null; go('#/login'); },
     menu() { $('#side').classList.toggle('open'); },
+    restartreset() { reset = null; render(); },
     theme() { const light = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = light ? 'light' : 'dark'; try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) { /* ignore */ } },
     async enrol(el) { const c = course(el.dataset.id); if (me.role !== 'student' || !c || !c.published || enrol(me.id, c.id)) return; await run(() => DB.enrol(c.id), 'Enrolled. Happy learning!'); },
     async unenrol(el) { if (!confirm('Leave this course? Your lesson ticks may be removed; quiz scores and submissions are kept.')) return; await run(() => DB.unenrol(el.dataset.id), 'You left the course.'); },
@@ -290,6 +308,18 @@
         const r = await DB.register(f.elements.name.value, f.elements.email.value, f.elements.password.value);
         if (r.confirm) { f.reset(); toast('Check your email and click the confirmation link, then sign in.'); } else go('#/courses');
       } catch (e) { toast(e.message, true); }
+    },
+    async forgot(f) {
+      const email = f.elements.email.value.trim(), button = f.querySelector('button'); button.disabled = true;
+      try { reset = { email, ...(await DB.requestReset(email)) }; render(); } catch (e) { button.disabled = false; toast(e.message, true); }
+    },
+    async resetcode(f) {
+      const v = f.elements; if (v.password.value !== v.confirm.value) return toast('The two passwords do not match.', true);
+      try { await DB.completeReset(v.code.value, v.password.value); reset = null; go('#/login'); toast('Password changed. Sign in with the new one.'); } catch (e) { toast(e.message, true); }
+    },
+    async newpass(f) {
+      const v = f.elements; if (v.password.value !== v.confirm.value) return toast('The two passwords do not match.', true);
+      try { await DB.completeReset(null, v.password.value); go('#/dashboard'); toast('Password changed.'); } catch (e) { toast(e.message, true); }
     },
     async adduser(f) { if (me.role !== 'admin' || remote()) return; const v = f.elements; await run(() => DB.addUser(v.name.value, v.email.value, v.password.value, v.role.value), 'User added.'); },
     async profile(f) { await run(() => DB.saveProfile(f.elements.name.value.trim(), f.elements.password.value), 'Profile saved.'); },
@@ -338,5 +368,5 @@
   /* On a server, other people change things, so re-read when the page changes. */
   window.addEventListener('hashchange', async () => { quizResult = null; render(); window.scrollTo(0, 0); if (remote() && DB.userId()) { try { await DB.refresh(); render(); } catch (e) { toast(e.message, true); } } });
 
-  DB.init().then(render).catch(e => { $('#app').innerHTML = `<div class="login"><div class="card"><h2>Could not start</h2><p class="muted">${esc(e.message)}</p></div></div>`; });
+  DB.init().then(() => { render(); if (DB.notice) toast(DB.notice, true); }).catch(e => { $('#app').innerHTML = `<div class="login"><div class="card"><h2>Could not start</h2><p class="muted">${esc(e.message)}</p></div></div>`; });
 })();
