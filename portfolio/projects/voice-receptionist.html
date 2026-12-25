@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Voice Receptionist — Moiz Ahmad</title>
+<meta name="description" content="An advanced AI voice receptionist demo: speaks and listens, understands intent, fills booking details, checks a calendar, answers questions from a knowledge base, hands over to a human when unsure, and writes a CRM summary after every call."/>
+<style>
+:root{--bg:#0b1020;--p1:#121a33;--p2:#18234a;--line:#26335f;--tx:#e8ecff;--mu:#93a0cf;--a:#2dd4bf;--b:#818cf8;--ok:#34d399;--warn:#fbbf24;--bad:#fb7185}
+*{box-sizing:border-box}html,body{margin:0}body{background:radial-gradient(1200px 600px at 10% -10%,#1b2a66 0,transparent 60%),var(--bg);color:var(--tx);font:15px/1.45 system-ui,Segoe UI,Arial,sans-serif;min-height:100vh}
+a{color:var(--a)}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;letter-spacing:.01em}header h1 span{color:var(--a)}
+.hb{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,button,input[type=text]{font:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button{cursor:pointer}button:hover{border-color:var(--a)}button:disabled{opacity:.5;cursor:not-allowed}
+button.pri{background:linear-gradient(135deg,var(--a),var(--b));color:#06121a;border:0;font-weight:700}
+.note{max-width:1400px;margin:10px auto 0;padding:0 22px;color:var(--mu);font-size:12.5px}
+main{display:grid;grid-template-columns:minmax(300px,1.05fr) minmax(300px,1fr) minmax(280px,.8fr);gap:14px;padding:14px 22px 30px;max-width:1400px;margin:0 auto}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--p1),#0f1630);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--mu);margin:0 0 10px;font-weight:700}
+.console{display:flex;flex-direction:column;gap:10px;height:100%}
+.orbrow{display:flex;align-items:center;gap:14px}
+.orb{width:74px;height:74px;border-radius:50%;border:0;font-size:26px;color:#fff;background:radial-gradient(circle at 35% 30%,#7dd3fc,#4f46e5 60%,#1e1b4b);box-shadow:0 8px 26px rgba(79,70,229,.45);flex:none}
+.orb.listening{background:radial-gradient(circle at 35% 30%,#fda4af,#e11d48 60%,#4c0519);animation:ring 1.2s infinite}
+.orb.thinking{background:radial-gradient(circle at 35% 30%,#fde68a,#d97706 60%,#451a03)}
+.orb.speaking{background:radial-gradient(circle at 35% 30%,#6ee7b7,#059669 60%,#022c22);animation:ring .8s infinite}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}100%{box-shadow:0 0 0 22px rgba(255,255,255,0)}}
+.st{font-weight:800;letter-spacing:.08em;font-size:12px;text-transform:uppercase}.sub{color:var(--mu);font-size:12.5px}
+.wave{display:flex;gap:3px;align-items:center;height:22px;margin-top:4px}.wave i{display:block;width:4px;height:5px;border-radius:3px;background:var(--a);opacity:.5}
+.speaking~.x .wave i,.wave.on i{animation:bar .6s ease-in-out infinite alternate}.wave i:nth-child(2n){animation-delay:.15s}.wave i:nth-child(3n){animation-delay:.3s}
+@keyframes bar{to{height:22px;opacity:1}}
+.chat{flex:1;min-height:300px;max-height:470px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.m{padding:9px 12px;border-radius:14px;max-width:90%;font-size:14px;overflow-wrap:anywhere;animation:pop .2s both}
+@keyframes pop{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.m.ai{align-self:flex-start;background:var(--p2);border:1px solid var(--line)}.m.me{align-self:flex-end;background:linear-gradient(135deg,#0f766e,#4338ca)}
+.m.sys{align-self:center;background:transparent;color:var(--mu);font-size:12px;border:1px dashed var(--line)}
+.m b{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.65;margin-bottom:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{font-size:12.5px;padding:5px 10px;border-radius:999px}
+.inrow{display:flex;gap:8px}.inrow input{flex:1}
+.kv{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px}
+.chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#1e2a5a;border:1px solid var(--line)}
+.chip.ok{color:var(--ok)}.chip.w{color:var(--warn)}.chip.bad{color:var(--bad)}
+.bar{height:6px;border-radius:4px;background:#1e2a5a;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--a),var(--b));width:0;transition:width .35s}
+.sec{margin-bottom:14px}.slot{display:flex;justify-content:space-between;gap:10px;padding:5px 8px;border-radius:8px;background:#101834;margin-bottom:4px;font-size:13px}
+.slot.need{outline:1px solid var(--warn)}.slot em{font-style:normal;color:var(--mu)}.slot strong{color:var(--ok)}
+.log{max-height:210px;overflow:auto;font:12px/1.4 ui-monospace,Consolas,monospace}
+.tool{padding:6px 8px;border-left:3px solid var(--b);background:#101834;margin-bottom:5px;border-radius:0 8px 8px 0;animation:pop .2s both}
+.tool b{color:var(--a)}.tool span{color:var(--mu)}
+.src{font-size:12.5px;margin-bottom:6px}.src small{color:var(--mu)}
+.cal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pill{padding:6px 4px;text-align:center;border-radius:8px;font-size:12.5px;border:1px solid var(--line);background:#101834}
+.pill.busy{opacity:.45;text-decoration:line-through}.pill.mine{background:linear-gradient(135deg,#0f766e,#4338ca);border:0;font-weight:700}.pill.hot{outline:2px solid var(--warn)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.kpi{background:#101834;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.kpi b{display:block;font-size:22px}.kpi span{font-size:11.5px;color:var(--mu)}
+.sum{white-space:pre-wrap;font:12px/1.45 ui-monospace,Consolas,monospace;background:#0a1128;border:1px solid var(--line);border-radius:10px;padding:10px;max-height:320px;overflow:auto}
+.warn{color:var(--warn);font-size:12px}
+footer{max-width:1400px;margin:0 auto;padding:0 22px 26px;color:var(--mu);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ AI Voice <span>Receptionist</span> <small style="color:var(--mu);font-weight:400">· interactive demo by Moiz Ahmad</small></h1>
+  <div class="hb">
+    <label class="sub">Business&nbsp;<select id="biz"><option value="dental">Dental clinic</option><option value="restaurant">Restaurant</option><option value="home">Home services</option></select></label>
+    <label class="sub"><input type="checkbox" id="speak" checked/> voice replies</label>
+    <button id="demo" class="pri">▶ Run demo call</button>
+    <button id="reset">↺ New call</button>
+  </div>
+</header>
+<div class="note">Runs fully in your browser: speech in/out, intent + entity extraction, dialogue manager, calendar tools and knowledge-base retrieval. Production builds swap in an LLM, a real phone number (Twilio/SIP) and your own calendar and CRM. Nothing here is sent anywhere.</div>
+<main>
+  <section class="card console">
+    <h2>Live call</h2>
+    <div class="orbrow">
+      <button id="orb" class="orb" title="Click and speak (Chrome/Edge)">🎤</button>
+      <div><div class="st" id="state">Idle</div><div class="sub" id="live">Click the mic and talk, type below, or run the demo call.</div><div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    </div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <div class="inrow"><input id="txt" type="text" placeholder="Type what the caller says…" autocomplete="off"/><button id="send" class="pri">Send</button><button id="end">End call</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Agent brain (what it is doing right now)</h2>
+    <div class="sec"><div class="kv"><span class="sub">Intent</span><div class="bar"><i id="cbar"></i></div><span class="chip" id="intent">—</span></div>
+      <div class="kv" style="margin-top:6px"><span class="sub">Sentiment</span><div class="bar"><i id="sbar"></i></div><span class="chip" id="sent">neutral</span></div></div>
+    <div class="sec"><h2>Dialogue state</h2><div id="slots"></div></div>
+    <div class="sec"><h2>Tools called</h2><div class="log" id="tools"><span class="sub">No tool calls yet.</span></div></div>
+    <div class="sec"><h2>Knowledge retrieved</h2><div id="src"><span class="sub">Ask a question (price, hours, insurance…) to see sources.</span></div></div>
+    <div class="warn" id="safety"></div>
+  </section>
+
+  <section class="card">
+    <h2>Calendar</h2>
+    <div class="sub" id="caldate" style="margin-bottom:6px"></div><div class="cal" id="cal"></div>
+    <h2 style="margin-top:16px">Session</h2>
+    <div class="kpis"><div class="kpi"><b id="k1">0</b><span>calls handled</span></div><div class="kpi"><b id="k2">0</b><span>bookings made</span></div><div class="kpi"><b id="k3">0</b><span>handed to human</span></div><div class="kpi"><b id="k4">–</b><span>avg response (ms)</span></div></div>
+    <h2 style="margin-top:16px">Call summary (CRM note)</h2>
+    <div class="sum" id="sum">The summary appears when the call ends.</div>
+    <div style="margin-top:8px;display:flex;gap:8px"><button id="copy" disabled>Copy JSON</button></div>
+  </section>
+</main>
+<footer>Want this on your business phone line, connected to your calendar and CRM? <a href="https://atronm.com">Atronm Technologies</a> · Lahore, Pakistan · working with clients remotely.</footer>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'];
+const NUMW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
+
+/* ---------- business profiles ---------- */
+const BIZ={
+ dental:{name:'Brightside Dental',agent:'Ava',team:'the front-desk team',required:['service','date','time','name','phone'],
+  greet:'Thank you for calling Brightside Dental, this is Ava, the virtual receptionist. How can I help you today?',
+  open:{start:9,end:17,days:[1,2,3,4,5,6]},bias:'am',
+  services:{cleaning:{label:'teeth cleaning',words:/clean/},whitening:{label:'teeth whitening',words:/whiten/},checkup:{label:'check-up and exam',words:/check.?up|exam|consult/},filling:{label:'filling',words:/filling|cavity/},ortho:{label:'braces consultation',words:/braces|aligner|invisalign|ortho/}},
+  urgent:/severe pain|bleeding|swelling|knocked|broken tooth|can.?t breathe|emergency/,
+  kb:[['Opening hours','We are open Monday to Friday from 9am to 5pm and on Saturday from 9am to 1pm. We are closed on Sunday.'],
+      ['Prices','A cleaning costs 120 dollars, whitening 280 dollars, a check-up and exam 90 dollars, and fillings start at 150 dollars.'],
+      ['Insurance','We accept Delta Dental, Cigna, Aetna and MetLife. We also offer a payment plan with no interest for six months.'],
+      ['Location','We are at 214 Maple Street, next to the central library, with free parking behind the building.'],
+      ['New patients','New patients should arrive ten minutes early with photo ID and insurance details. The first visit includes X-rays.'],
+      ['Cancellation policy','Please cancel at least 24 hours in advance. Late cancellations may be charged a 40 dollar fee.'],
+      ['Emergencies','For severe pain, swelling or a knocked-out tooth we offer same-day emergency slots. Call us right away.']]},
+ restaurant:{name:'Olive & Ember',agent:'Mia',team:'the host team',required:['party','date','time','name','phone'],
+  greet:'Thank you for calling Olive and Ember, this is Mia, the virtual host. Would you like to book a table?',
+  open:{start:17,end:22,days:[2,3,4,5,6,0]},bias:'pm',services:{},
+  urgent:/allerg|food poisoning|refund|complaint|manager|sick/,
+  kb:[['Opening hours','We serve dinner from 5pm to 10pm, Tuesday to Sunday. We are closed on Monday.'],
+      ['Menu','Our menu is wood-fired. Favourites are the ember pizza, slow lamb shoulder and burrata salad. Vegetarian, vegan and gluten-free dishes are marked.'],
+      ['Allergies','Please tell us about any allergies when booking and we will pass it to the kitchen. We can adapt most dishes.'],
+      ['Parking and location','We are at 12 Harbour Road. There is a public car park two minutes away and street parking after 6pm.'],
+      ['Large groups','For groups of eight or more we ask for a 20 dollar deposit per person, refunded on the day.'],
+      ['Dress code and kids','Smart casual. Children are welcome and we have high chairs and a kids menu.'],
+      ['Cancellation policy','Free cancellation up to 24 hours before. After that a 10 dollar per person fee may apply.']]},
+ home:{name:'FixRight Home Services',agent:'Sam',team:'the dispatch team',required:['service','date','time','name','phone'],
+  greet:'Thanks for calling FixRight Home Services, this is Sam, the virtual dispatcher. What do you need help with?',
+  open:{start:8,end:17,days:[1,2,3,4,5,6]},bias:'am',
+  services:{plumbing:{label:'plumbing visit',words:/plumb|leak|pipe|drain|tap|faucet|toilet/},electrical:{label:'electrician visit',words:/electric|wiring|socket|outlet|light|power/},hvac:{label:'heating and cooling visit',words:/hvac|ac\b|air con|heating|furnace|cooling/}},
+  urgent:/gas leak|smell gas|flood|burst pipe|fire|sparks|emergency/,
+  kb:[['Opening hours','Our office is open Monday to Friday 8am to 5pm and Saturday 8am to noon. Emergency callouts run 24 hours.'],
+      ['Call-out fee','The call-out fee is 60 dollars, waived if you go ahead with the repair. You get a fixed quote before work starts.'],
+      ['Service area','We cover the whole metro area and up to 25 miles outside the city centre.'],
+      ['Warranty','All repairs carry a 12-month warranty on labour and 90 days on parts.'],
+      ['Payment','We accept cards, bank transfer and cash. Invoices are emailed after the job.'],
+      ['Emergencies','For gas leaks, floods or electrical sparks we dispatch an emergency technician immediately, usually within the hour.']]}
+};
+const CLOSE_WORD=b=>b.open.days.length===6?(b.open.days.includes(0)?'Monday':'Sunday'):'weekends';
+
+/* ---------- NLP helpers ---------- */
+const STOP=new Set('a an the is are do you your what whats how much can i we to of for in on at and or it be this that there any have has me my with if please would like want need tell about'.split(' '));
+const tok=s=>s.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!STOP.has(w));
+function buildIndex(kb){const docs=kb.map((d,i)=>({i,title:d[0],text:d[1],t:tok(d[0]+' '+d[0]+' '+d[1])}));const df={};docs.forEach(d=>new Set(d.t).forEach(w=>df[w]=(df[w]||0)+1));
+ const idf=w=>Math.log(1+docs.length/(1+(df[w]||0)));docs.forEach(d=>{d.v={};d.t.forEach(w=>d.v[w]=(d.v[w]||0)+idf(w));d.n=Math.sqrt(Object.values(d.v).reduce((a,x)=>a+x*x,0))});return{docs,idf}}
+function retrieve(q){const qt=tok(q);const v={};qt.forEach(w=>v[w]=(v[w]||0)+X.idx.idf(w));const qn=Math.sqrt(Object.values(v).reduce((a,x)=>a+x*x,0))||1;
+ return X.idx.docs.map(d=>{let dot=0;for(const w in v)if(d.v[w])dot+=v[w]*d.v[w];return{title:d.title,text:d.text,score:dot/(qn*d.n||1)}}).sort((a,b)=>b.score-a.score).slice(0,3)}
+const normNums=s=>s.toLowerCase().replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/g,m=>NUMW[m]);
+const POS='great thanks thank perfect wonderful awesome good love appreciate nice happy brilliant lovely'.split(' '),NEG='terrible awful angry upset ridiculous useless worst rude annoyed frustrated waste unacceptable hate bad disappointed'.split(' ');
+const sentiment=t=>{const w=t.toLowerCase().split(/\W+/);return w.filter(x=>POS.includes(x)).length-w.filter(x=>NEG.includes(x)).length*2};
+const INTENTS={
+ book:/\b(book|booking|appointment|appoint|schedule|reserve|reservation|table|slot|come in|visit|send someone|need (a|an|someone)|get (a|an|someone))\b/,
+ reschedule:/\b(reschedul|move my|change my (appointment|booking|reservation))\b/,
+ cancel:/\b(cancel|call off)\b/,
+ human:/\b(human|real person|speak to (a|the|someone)|talk to (a|the|someone)|manager|receptionist|operator)\b/,
+ thanks:/\b(thanks|thank you|cheers)\b/, bye:/\b(bye|goodbye|that.?s all|that is all|nothing else|see you)\b/,
+ yes:/^\s*(yes|yeah|yep|sure|correct|right|ok|okay|please do|go ahead|sounds good|that works|perfect|confirm)\b/, no:/^\s*(no|nope|nah|not really|wrong|change)\b/,
+ greet:/^\s*(hi|hello|hey|good (morning|afternoon|evening))\b/
+};
+function classify(t){let best={name:'question',conf:.5};for(const k in INTENTS){const m=t.match(INTENTS[k]);if(m){const c=Math.min(.99,.78+.05*t.split(' ').length/6);if(c>=best.conf||best.name==='question')best={name:k,conf:+c.toFixed(2)}}}return best}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function pad(n){return String(n).padStart(2,'0')}
+function fmtTime(h){const hh=h%12||12;return hh+(h<12?' am':' pm')}
+function fmtDate(d){return d.toLocaleDateString('en-US',{weekday:'long',day:'numeric',month:'long'})}
+function sameDay(a,b){return a.toDateString()===b.toDateString()}
+function parseDate(t,now){let d=null;const day=n=>{const x=new Date(now);x.setHours(0,0,0,0);x.setDate(x.getDate()+n);return x};
+ if(/day after tomorrow/.test(t))d=day(2);else if(/tomorrow/.test(t))d=day(1);else if(/\btoday\b|tonight/.test(t))d=day(0);
+ if(!d){const m=t.match(/\b(next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);if(m){let diff=(DAYS.indexOf(m[2])-now.getDay()+7)%7;if(diff===0||m[1])diff=diff||7;if(m[1]&&diff<7&&DAYS.indexOf(m[2])>now.getDay())diff+=0;d=day(diff)}}
+ if(!d){const mm=MONTHS.map(x=>x.slice(0,3)).join('|');let m=t.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?('+mm+')[a-z]*'))||null,dd,mo;
+  if(m){dd=+m[1];mo=MONTHS.findIndex(x=>x.startsWith(m[2]))}else{m=t.match(new RegExp('\\b('+mm+')[a-z]*\\s+(\\d{1,2})'));if(m){mo=MONTHS.findIndex(x=>x.startsWith(m[1]));dd=+m[2]}}
+  if(m&&dd>=1&&dd<=31){const x=new Date(now.getFullYear(),mo,dd);if(x<day(0))x.setFullYear(x.getFullYear()+1);d=x}}
+ return d}
+function guessHour(h,bias,hasMer){if(hasMer)return h;if(h===12)return 12;if(h<=6)return h+12;if(h>=7&&h<=11)return bias==='pm'?h+12:h;return h}
+function parseTime(t,bias,expecting){if(/\bnoon\b/.test(t))return{h:12};
+ let m=t.match(/\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)/);if(m){let h=+m[1];const pm=/^p/.test(m[3]);if(pm&&h<12)h+=12;if(!pm&&h===12)h=0;return{h,min:+(m[2]||0)}}
+ m=t.match(/\b(?:at|around|for|by)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?:people|persons|guests|of))/);if(m){const h=+m[1];if(h>=1&&h<=12)return{h:guessHour(h,bias,false),min:+(m[2]||0)}}
+ if(expecting==='time'){m=t.match(/^\s*(?:about |around )?(\d{1,2})(?::(\d{2}))?\s*$/);if(m&&+m[1]>=1&&+m[1]<=12)return{h:guessHour(+m[1],bias,false),min:+(m[2]||0)}}
+ if(/\bmorning\b/.test(t))return{part:'morning'};if(/\bafternoon\b/.test(t))return{part:'afternoon'};if(/\bevening\b/.test(t))return{part:'evening'};return null}
+function cap(s){return s.replace(/\b[a-z]/g,c=>c.toUpperCase())}
+
+/* ---------- calendar / tools ---------- */
+const X={biz:null,idx:null,S:null,booked:[],kpi:{calls:0,book:0,esc:0,ms:[]}};
+function busyBase(d,h){const key=d.getDate()*7+h*3+d.getMonth();return key%5===0}
+function demoDate(){const t=new Date();t.setHours(0,0,0,0);for(let i=1;i<=8;i++){const x=new Date(t);x.setDate(x.getDate()+i);if(openOn(x)&&x.getDay()!==6)return x}return t}
+function seeded(d,h){const a=demoDate();const b=new Date(a);b.setDate(b.getDate()+1);while(!openOn(b))b.setDate(b.getDate()+1);
+ const mid=X.biz===BIZ.restaurant?19:15;if(sameDay(d,a)&&(h===mid||h===mid+1))return true;if(sameDay(d,b)&&h===(X.biz===BIZ.restaurant?18:10))return true;return false}
+function slotsFor(d){const o=X.biz.open;const out=[];const last=X.biz===BIZ.dental&&d.getDay()===6?12:o.end-1;for(let h=o.start;h<=last;h++)out.push(h);return out}
+function isFree(d,h){return !seeded(d,h)&&!busyBase(d,h)&&!X.booked.some(b=>sameDay(b.date,d)&&b.hour===h&&!b.cancelled)}
+function openOn(d){return X.biz.open.days.includes(d.getDay())}
+function tool(name,args,res,ms){const el=document.createElement('div');el.className='tool';el.innerHTML='<b>'+name+'</b>('+esc(JSON.stringify(args))+')<br><span>→ '+esc(JSON.stringify(res))+(ms?' · '+ms+' ms':'')+'</span>';const t=$('tools');if(t.querySelector('.sub'))t.innerHTML='';t.appendChild(el);t.scrollTop=1e9;X.S.tools.push({name,args,res})}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- dialogue manager ---------- */
+function newCall(){const b=X.biz;X.S={slots:{},expecting:null,mode:null,offer:null,done:false,turns:0,tools:[],intents:[],sent:[],start:Date.now(),handover:null,booking:null,transcript:[]};
+ $('chat').innerHTML='';$('tools').innerHTML='<span class="sub">No tool calls yet.</span>';$('src').innerHTML='<span class="sub">Ask a question (price, hours, insurance…) to see sources.</span>';
+ $('sum').textContent='The summary appears when the call ends.';$('copy').disabled=true;$('intent').textContent='—';$('cbar').style.width='0';$('sent').textContent='neutral';$('sent').className='chip';$('sbar').style.width='50%';$('safety').textContent='';
+ X.kpi.calls++;renderSlots();renderCal(null);renderKpi();chips();say(b.greet)}
+function labelOf(k){return{service:'Service',party:'Party size',date:'Day',time:'Time',name:'Name',phone:'Phone'}[k]}
+function valOf(k){const s=X.S.slots;if(s[k]==null)return null;if(k==='date')return fmtDate(s.date);if(k==='time')return fmtTime(s.time);if(k==='service')return X.biz.services[s.service].label;if(k==='party')return s.party+' guests';return s[k]}
+function renderSlots(){$('slots').innerHTML=X.biz.required.map(k=>{const v=valOf(k);const need=X.S.expecting===k;return '<div class="slot'+(need?' need':'')+'"><em>'+labelOf(k)+'</em>'+(v?'<strong>✓ '+esc(v)+'</strong>':'<span>'+(need?'asking…':'—')+'</span>')+'</div>'}).join('')}
+function renderCal(hot){const d=X.S&&X.S.slots.date||(()=>{const x=new Date();x.setHours(0,0,0,0);x.setDate(x.getDate()+1);return x})();$('caldate').textContent=fmtDate(d)+(openOn(d)?'':' — closed');
+ $('cal').innerHTML=openOn(d)?slotsFor(d).map(h=>{const mine=X.booked.some(b=>sameDay(b.date,d)&&b.hour===h&&!b.cancelled);const free=isFree(d,h);return '<div class="pill '+(mine?'mine':free?'':'busy')+(hot===h?' hot':'')+'">'+fmtTime(h)+'</div>'}).join(''):'<div class="sub">The business is closed this day.</div>'}
+function renderKpi(){$('k1').textContent=X.kpi.calls;$('k2').textContent=X.kpi.book;$('k3').textContent=X.kpi.esc;const a=X.kpi.ms;$('k4').textContent=a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):'–'}
+function chips(){const b=X.biz===BIZ.restaurant?['Table for four tomorrow evening','What is on the menu?','Do you have vegan options?','I have a nut allergy']:X.biz===BIZ.home?['My kitchen tap is leaking','How much is the call-out fee?','Do you give a warranty?','I smell gas!']:['Book a teeth cleaning','How much is whitening?','Do you take Delta insurance?','I have severe pain and swelling'];
+ $('chips').innerHTML=b.map(x=>'<button>'+esc(x)+'</button>').join('');$('chips').querySelectorAll('button').forEach(el=>el.onclick=()=>user(el.textContent))}
+
+function validateDT(){const S=X.S,s=S.slots;if(!s.date)return null;const d=s.date;
+ if(!openOn(d)){delete s.date;delete s.time;S.expecting='date';return 'Sorry, we are closed on '+DAYS[d.getDay()]+'s. Which other day works for you?'}
+ if(s.time==null)return null;const h=s.time,hs=slotsFor(d);
+ if(h<hs[0]||h>hs[hs.length-1]){delete s.time;S.expecting='time';return 'On '+DAYS[d.getDay()]+'s we take bookings between '+fmtTime(hs[0])+' and '+fmtTime(hs[hs.length-1])+'. What time works?'}
+ const key=d.toDateString()+h;if(S.checked===key)return null;const free=isFree(d,h);
+ tool('check_availability',{date:iso(d),time:pad(h)+':00'},{available:free},12+(h*7)%30);renderCal(h);
+ if(!free){const alts=hs.filter(x=>isFree(d,x)).sort((a,b)=>Math.abs(a-h)-Math.abs(b-h)).slice(0,3).sort((a,b)=>a-b);delete s.time;S.offer=alts;S.expecting='time';
+  return alts.length?'I\'m sorry, '+fmtTime(h)+' is already taken on '+fmtDate(d)+'. I can offer '+list(alts.map(fmtTime))+'. Which works best?':'That day is fully booked. Could we try another day?'}
+ S.checked=key;return null}
+function nextPrompt(){const b=X.biz,S=X.S,s=S.slots;const bad=validateDT();if(bad)return bad;if(!b.required.every(k=>s[k]!=null)){
+ const k=b.required.find(k=>s[k]==null);S.expecting=k;
+ if(k==='time'&&s.part&&s.date){const hs=slotsFor(s.date).filter(h=>isFree(s.date,h)&&(s.part==='morning'?h<12:s.part==='afternoon'?h>=12&&h<17:h>=17)).slice(0,3);if(hs.length){S.offer=hs;return 'On '+fmtDate(s.date)+' I have '+list(hs.map(fmtTime))+' free in the '+s.part+'. Which would you like?'}}
+ return{service:b===BIZ.dental?'What would you like to book, a cleaning, whitening, a check-up or something else?':'Is it plumbing, electrical, or heating and cooling?',party:'How many people will be dining?',date:'Which day works for you?',time:'What time would suit you?',name:'May I have your full name, please?',phone:'And the best phone number to send the confirmation to?'}[k]}
+ const d=s.date,h=s.time;
+ S.expecting='confirm';return 'Let me confirm: '+(b===BIZ.restaurant?'a table for '+s.party:'a '+b.services[s.service].label)+' on '+fmtDate(d)+' at '+fmtTime(h)+', under the name '+s.name+', phone '+(s.phone.length===10?s.phone.replace(/(\d{3})(\d{3})(\d{4})/,'$1 $2 $3'):s.phone)+'. Shall I book it?'}
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' or '+a.slice(-1)
+
+function extract(t,raw){const b=X.biz,S=X.S,s=S.slots,n=normNums(t);let got=[];
+ for(const k in b.services){if(b.services[k].words.test(t)&&s.service!==k){s.service=k;got.push('service='+k)}}
+ const d=parseDate(n,new Date());if(d){s.date=d;got.push('date='+iso(d))}
+ const tm=parseTime(n,b.bias,S.expecting);if(tm){if(tm.h!=null){s.time=tm.h;delete s.part;got.push('time='+pad(tm.h)+':00')}else{s.part=tm.part;got.push('part='+tm.part)}}
+ if(b===BIZ.restaurant){const m=n.match(/\b(?:table for|party of|for)\s+(\d{1,2})\b|\b(\d{1,2})\s*(?:people|persons|guests|of us|diners)/);const v=m&&+(m[1]||m[2]);if(v){s.party=v;got.push('party='+v)}
+  else if(S.expecting==='party'){const x=n.match(/\b(\d{1,2})\b/);if(x){s.party=+x[1];got.push('party='+x[1])}}}
+ const digits=(n.match(/[\d\s().+-]{7,}/)||[''])[0].replace(/\D/g,'');if(digits.length>=7&&digits.length<=13&&(S.expecting==='phone'||/phone|number|reach me|call me/.test(n))){s.phone=digits;got.push('phone='+digits)}
+ let nm=raw.match(/\b(?:my name is|this is|i am|i'm|name's|it's|its)\s+([A-Za-z]+(?:\s+[A-Za-z]+)?)/i);if(nm&&!/book|calling|looking|need|want|just|here|so|really/i.test(nm[1].split(' ')[0])){s.name=cap(nm[1].toLowerCase());got.push('name='+s.name)}
+ else if(S.expecting==='name'&&!/\d/.test(raw)&&raw.trim().split(/\s+/).length<=3){s.name=cap(raw.replace(/[^A-Za-z ]/g,'').trim().toLowerCase());got.push('name='+s.name)}
+ return got}
+
+function pickOffer(t){const S=X.S;if(!S.offer)return false;const n=normNums(t);let h=null;
+ if(/\b(first|earliest|earlier)\b|^\s*1\b/.test(n))h=S.offer[0];else if(/\b(second)\b|^\s*2\b/.test(n))h=S.offer[1];else if(/\b(third|last|latest)\b|^\s*3\b/.test(n))h=S.offer[2]??S.offer[S.offer.length-1];
+ if(h!=null){S.slots.time=h;S.offer=null;return true}return false}
+
+function handover(reason,priority){const S=X.S,b=X.biz;S.handover={reason,priority};X.kpi.esc++;renderKpi();
+ tool('escalate_to_human',{reason,priority},{queued:true,eta:priority==='urgent'?'immediate':'< 5 min'},21);
+ $('safety').textContent='⚠ Safety rule triggered: '+reason;S.done=true;return priority==='urgent'?'I understand this is urgent. I\'m transferring you to '+b.team+' right now and sending them a summary so you do not have to repeat yourself. Please stay on the line.':'Of course. I\'m connecting you with '+b.team+' now and passing on everything we discussed so far.'}
+
+function faq(q){const r=retrieve(q);const top=r[0];$('src').innerHTML=r.map(x=>'<div class="src"><b>'+esc(x.title)+'</b> <small>'+x.score.toFixed(2)+'</small><div class="bar"><i style="width:'+Math.min(100,Math.round(x.score*180))+'%"></i></div></div>').join('');
+ tool('search_knowledge_base',{query:q},{top:top.title,score:+top.score.toFixed(2)},18);return top.score>=.1?top:null}
+
+function respond(raw){const b=X.biz,S=X.S;const t=raw.toLowerCase().trim();const t0=performance.now();S.turns++;
+ const sent=sentiment(raw);S.sent.push(sent);const avg=S.sent.reduce((a,x)=>a+x,0)/S.sent.length;
+ $('sent').textContent=avg<-1?'negative':avg>0?'positive':'neutral';$('sent').className='chip '+(avg<-1?'bad':avg>0?'ok':'');$('sbar').style.width=Math.max(5,Math.min(95,50+avg*20))+'%';
+ let intent=classify(t);
+ if(S.expecting==='confirm'&&INTENTS.yes.test(t))intent={name:'yes',conf:.97};else if(S.expecting==='confirm'&&INTENTS.no.test(t))intent={name:'no',conf:.95};
+ const got=extract(t,raw);S.intents.push(intent.name);
+ $('intent').textContent=(intent.name==='question'&&S.mode==='booking'?'provide_details':intent.name)+(got.length?' · '+got.join(', '):'');$('cbar').style.width=Math.round(intent.conf*100)+'%';
+ let reply='';
+ if(b.urgent.test(t)){reply=handover('Urgent situation detected ("'+(t.match(b.urgent)||[''])[0]+'")','urgent')}
+ else if(avg<-2){reply=handover('Caller sounds frustrated (sentiment '+avg.toFixed(1)+')','normal')}
+ else if(intent.name==='human'){reply=handover('Caller asked for a person','normal')}
+ else if(S.expecting==='confirm'&&intent.name==='yes'){const s=S.slots;const bk={id:'BK-'+(1000+Math.floor(Math.random()*9000)),date:s.date,hour:s.time,name:s.name,phone:s.phone,service:s.service?b.services[s.service].label:'table for '+s.party,cancelled:false};
+  X.booked.push(bk);S.booking=bk;X.kpi.book++;
+  tool('book_appointment',{name:bk.name,service:bk.service,date:iso(s.date),time:pad(s.time)+':00'},{status:'confirmed',id:bk.id},64);
+  tool('send_sms',{to:'+'+s.phone,text:'Confirmed: '+bk.service+', '+fmtDate(s.date)+' '+fmtTime(s.time)+' at '+b.name+'. Ref '+bk.id},{queued:true},37);
+  tool('create_crm_contact',{name:bk.name,phone:s.phone,source:'voice agent',tag:'booked'},{contactId:'C-'+(2000+Math.floor(Math.random()*900))},45);
+  renderCal(s.time);S.expecting=null;S.mode=null;S.slots={};S.offer=null;S.checked=null;
+  reply='You\'re all set, '+bk.name.split(' ')[0]+'. Your booking reference is '+bk.id+' and a text confirmation is on its way. Is there anything else I can help with?'}
+ else if(S.expecting==='confirm'&&intent.name==='no'){delete S.slots.date;delete S.slots.time;S.expecting=null;reply='No problem, let\'s fix it. '+nextPrompt()}
+ else if(intent.name==='cancel'){const last=[...X.booked].reverse().find(x=>!x.cancelled);if(!last)reply='I can\'t find an upcoming booking on this call. Could you give me the name it was booked under, or I can connect you with '+b.team+'?';else{last.cancelled=true;X.kpi.book=Math.max(0,X.kpi.book-1);tool('cancel_booking',{id:last.id},{status:'cancelled'},41);renderCal();renderKpi();reply='Done. I\'ve cancelled '+last.id+' for '+fmtDate(last.date)+' at '+fmtTime(last.hour)+'. Would you like to book a new time?'}}
+ else if(intent.name==='bye'||(intent.name==='thanks'&&S.booking&&!S.mode)){reply='Thank you for calling '+b.name+', have a wonderful day!';S.done=true}
+ else if(intent.name==='thanks'){reply='You\'re welcome! '+(S.mode?nextPrompt():'Anything else I can help with?')}
+ else if(intent.name==='yes'&&!S.expecting){reply='Great. What can I help you with?'}
+ else {
+  if(S.offer&&pickOffer(t)){}
+  const bookish=intent.name==='book'||intent.name==='reschedule'||S.mode==='booking'||(got.length&&b.required.some(k=>got.some(g=>g.startsWith(k.replace('party','party'))))&&!/\?|how much|what|do you|price|cost/.test(t));
+  const asksQ=/\?|how much|what|when|where|do you|can you|is there|are you|price|cost|open|hours|accept|insurance|parking|menu|vegan|allerg|warranty|fee/.test(t);
+  if(asksQ&&!(S.expecting&&got.length&&!/\?|how much|do you|what is|what are/.test(t))){const hit=faq(t);
+   if(hit){reply=hit.text;if(bookish||S.mode==='booking'){S.mode='booking';reply+=' Now, back to your booking. '+nextPrompt()}else{reply+=' Would you like me to book something for you?'}}
+   else{reply='I\'m not certain about that one, and I don\'t want to guess. '+(X.S.turns>1?'':'')+'Would you like me to connect you with '+b.team+', or take a message?';tool('flag_unanswered',{question:raw},{logged:true},9)}}
+  else if(bookish||S.expecting){S.mode='booking';const np=nextPrompt();reply=(got.length&&!/^(I'm sorry|Sorry|On )/.test(np)?'Got it. ':'')+np}
+  else if(intent.name==='greet'){reply='Hello! How can I help you today?'}
+  else{const hit=faq(t);reply=hit?hit.text+' Would you like to book something?':'I can help with bookings, prices, opening hours and questions about '+b.name+'. What would you like to do?'}
+ }
+ renderSlots();const ms=Math.round(performance.now()-t0+140+Math.random()*90);X.kpi.ms.push(ms);renderKpi();return{reply,ms}}
+
+/* ---------- call summary ---------- */
+function endCall(){const S=X.S;if(S.ended)return;S.ended=true;const dur=Math.max(1,Math.round((Date.now()-S.start)/1000));const avg=S.sent.length?S.sent.reduce((a,x)=>a+x,0)/S.sent.length:0;
+ const outcome=S.handover?'Handed to human':S.booking?'Booking confirmed':'Information only';
+ const o={business:X.biz.name,duration_seconds:dur,turns:S.turns,outcome,booking:S.booking?{id:S.booking.id,service:S.booking.service,when:fmtDate(S.booking.date)+' '+fmtTime(S.booking.hour),name:S.booking.name,phone:S.booking.phone}:null,handover:S.handover,intents:[...new Set(S.intents)],tools_used:[...new Set(S.tools.map(x=>x.name))],caller_sentiment:avg<-1?'negative':avg>0?'positive':'neutral',follow_up:S.booking?'SMS confirmation sent':S.handover?'Team to call back':'None'};
+ X.last=o;$('sum').textContent=JSON.stringify(o,null,2);$('copy').disabled=false;line('sys','Call ended · '+outcome)}
+$('copy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText($('sum').textContent);$('copy').textContent='Copied ✓';setTimeout(()=>$('copy').textContent='Copy JSON',1500)};
+
+/* ---------- UI + voice ---------- */
+function line(who,text){const d=document.createElement('div');d.className='m '+who;d.innerHTML=who==='sys'?esc(text):'<b>'+(who==='ai'?X.biz.agent+' · AI':'Caller')+'</b>'+esc(text);$('chat').appendChild(d);$('chat').scrollTop=1e9;X.S&&X.S.transcript.push([who,text])}
+function setState(s,txt){const o=$('orb');o.className='orb '+(s==='idle'?'':s);$('state').textContent=s==='idle'?'Idle':s;$('live').textContent=txt||'';$('wave').className='wave'+(s==='speaking'||s==='listening'?' on':'')}
+function speak(text){return new Promise(res=>{if(!$('speak').checked||!window.speechSynthesis){setTimeout(res,Math.min(1800,300+text.length*12));return}
+ try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);const v=speechSynthesis.getVoices().find(v=>/en/i.test(v.lang)&&/female|zira|samantha|aria|jenny|google us/i.test(v.name))||speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.rate=1.02;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+async function say(text){setState('speaking',text);line('ai',text);await speak(text);if(!X.S.done)setState('idle','Your turn.');else{setState('idle','Call finished.');endCall()}}
+let busy=false;
+async function user(text){text=(text||'').trim();if(!text||busy||!X.S||X.S.ended)return;busy=true;line('me',text);setState('thinking','Understanding…');await new Promise(r=>setTimeout(r,350));const r=respond(text);busy=false;await say(r.reply)}
+$('send').onclick=()=>{const v=$('txt').value;$('txt').value='';user(v)};$('txt').onkeydown=e=>{if(e.key==='Enter')$('send').click()};$('end').onclick=()=>{X.S.done=true;endCall();setState('idle','Call ended.')};
+$('reset').onclick=()=>{if(window.speechSynthesis)speechSynthesis.cancel();newCall()};
+$('biz').onchange=()=>{if(window.speechSynthesis)speechSynthesis.cancel();pick($('biz').value)};
+function pick(k){X.biz=BIZ[k];X.idx=buildIndex(X.biz.kb);X.booked=[];newCall()}
+let rec=null;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$('orb').onclick=()=>{if(!SR){$('live').textContent='Speech recognition needs Chrome or Edge. You can type or use the suggestion buttons instead.';return}
+ if(rec){rec.stop();return}if(window.speechSynthesis)speechSynthesis.cancel();rec=new SR();rec.lang='en-US';rec.interimResults=true;let fin='';
+ rec.onstart=()=>setState('listening','Listening…');rec.onresult=e=>{let it='';for(const r of e.results){if(r.isFinal)fin+=r[0].transcript;else it+=r[0].transcript}$('live').textContent=(fin+it)||'Listening…'};
+ rec.onerror=()=>{setState('idle','Could not hear you. Try again or type.')};rec.onend=()=>{rec=null;if(fin.trim())user(fin);else if($('state').textContent==='listening')setState('idle','Did not catch that.')};rec.start()};
+
+/* ---------- scripted demo call ---------- */
+const dn=()=>DAYS[demoDate().getDay()];
+const DEMO={dental:()=>['Hi, I would like to book a teeth cleaning','Do you take Delta insurance?','On '+dn()+' at three pm','The first one please','My name is Sara Khan','555 019 8842','Yes please','That is all, thank you, bye'],
+ restaurant:()=>['Hi, I would like a table for four on '+dn(),'Do you have vegan options?','Seven pm please','The first one works','My name is Daniel Reyes','555 014 7733','Yes please','Thanks, that is all, bye'],
+ home:()=>['My kitchen tap is leaking and I need someone','How much is the call-out fee?','On '+dn()+' at three pm','The first one is fine','This is Omar Farooq','555 021 3345','Yes please','That is all, thank you, bye']};
+async function demo(){if(busy)return;$('demo').disabled=true;newCall();await new Promise(r=>setTimeout(r,1200));const k=$('biz').value;
+ for(const l of DEMO[k]()){if(X.S.ended)break;if(X.S.done&&!X.S.ended)break;setState('listening','Caller speaking…');await new Promise(r=>setTimeout(r,900));await user(l);await new Promise(r=>setTimeout(r,500))}
+ $('demo').disabled=false}
+$('demo').onclick=demo;
+window.__agent={user,newCall,X,respond,demo};
+const QP=new URLSearchParams(location.search);
+if(QP.get('step')){$('speak').checked=false;const bk=QP.get('biz')||'dental';$('biz').value=bk;pick(bk);const L=DEMO[bk]();for(let i=0;i<+QP.get('step');i++){line('me',L[i]);const r=respond(L[i]);line('ai',r.reply);if(X.S.done)endCall()}if(QP.get('say')){const t=QP.get('say');line('me',t);const r=respond(t);line('ai',r.reply);if(X.S.done)endCall()}}
+else pick('dental');
+</script>
+</body>
+</html>
