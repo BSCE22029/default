@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "TimeSlip - Simple Time Tracker for Freelancers",
+  "short_name": "TimeSlip",
+  "version": "1.0.0",
+  "description": "One-click project timer with hourly rates, daily and weekly totals and CSV export for invoices. No account, data stays in your browser.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "TimeSlip", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["storage"]
+}

@@ -18,6 +18,21 @@ Note: the Chrome Web Store's own payments were shut down in 2020, so selling thr
 2. Click the extension icon, add a snippet like `;hello`, then type `;hello ` in Gmail or any text box.
 3. Licensing only works once `config.js` has a real Gumroad product ID.
 
+## Free stores: Edge and Firefox (no fee)
+Build all three packages with `cd tools && node build.mjs`. Output goes to `dist/`:
+- `quicksnip-chrome.zip` for the Chrome Web Store ($5 one-time).
+- `quicksnip-edge.zip` for Microsoft Edge Add-ons (free). Same code as Chrome.
+  Register at https://partner.microsoft.com/dashboard/microsoftedge (free developer account), upload the zip, reuse the listing text and screenshots below.
+- `quicksnip-firefox.zip` for Firefox Add-ons / AMO (free). Same code plus a Firefox manifest (add-on id `quicksnip@atronm.com`, name shortened to 45 characters).
+  Register at https://addons.mozilla.org/developers/. Firefox asks the user to grant access to api.gumroad.com the first time they activate a key; that prompt is built in.
+
+### Automated tests (run before every upload)
+`cd tools && npm i` once, then:
+- `node ../test/lib.test.js` unit tests for matching and variables.
+- `node e2e.mjs chrome "<chrome.exe>" ../dist/chrome` and `node e2e.mjs edge "<msedge.exe>" ../dist/edge`: 31 checks in a real browser. They load the built extension, drive the popup, type with a real keyboard and cover limits, licensing (with a mocked Gumroad), import, persistence and downgrade.
+- `npx web-ext lint --source-dir ../dist/firefox`: Mozilla's validator.
+Tested so far: Chrome 158 and Edge, 31/31 each; Firefox lint clean. Firefox itself was not run (not installed on this machine), so open it once with `web-ext run` before submitting.
+
 ## Store listing (copy and paste)
 **Name:** QuickSnip - Text Expander for Freelancers & Sales
 

@@ -1,0 +1,1 @@
+{"name":"atronm-extensions","private":true,"type":"module","scripts":{"test":"node pagemd/test/unit.mjs && node timeslip/test/unit.mjs && node zonesnap/test/unit.mjs && node smoke.mjs"},"devDependencies":{"puppeteer-core":"^26.3.0"}}

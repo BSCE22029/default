@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "ZoneSnap - Time Zone Converter for Remote Work",
+  "short_name": "ZoneSnap",
+  "version": "1.0.0",
+  "description": "Type a meeting time once and see it in all your clients' time zones, with day changes and daylight saving handled. Copy a ready-to-send summary.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "ZoneSnap", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["storage"]
+}

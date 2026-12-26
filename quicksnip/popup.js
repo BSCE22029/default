@@ -131,7 +131,20 @@
       license_key: key,
       increment_uses_count: 'false'
     });
-    return fetch('https://api.gumroad.com/v2/licenses/verify', { method: 'POST', body: body })
+    // Firefox treats host permissions as opt-in; Chrome/Edge already have it, so this resolves at once there.
+    var origins = ['https://api.gumroad.com/*'];
+    var ensure = (chrome.permissions && chrome.permissions.contains)
+      ? new Promise(function (res) {
+          chrome.permissions.contains({ origins: origins }, function (has) {
+            if (has) return res(true);
+            chrome.permissions.request({ origins: origins }, function (ok) { res(!!ok); });
+          });
+        })
+      : Promise.resolve(true);
+    return ensure.then(function (ok) {
+      if (!ok) throw new Error('Permission to reach the license server was declined.');
+      return fetch('https://api.gumroad.com/v2/licenses/verify', { method: 'POST', body: body });
+    })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var p = j && j.purchase;

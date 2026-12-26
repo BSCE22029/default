@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "PageMD - Copy Page as Markdown for AI",
+  "short_name": "PageMD",
+  "version": "1.0.0",
+  "description": "Copy any web page or selected text as clean Markdown, ready to paste into ChatGPT, Claude or your notes. Runs locally; nothing is uploaded.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "PageMD", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["activeTab", "scripting"]
+}
