@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>QuickSnip test</title>
+<style>body{font:16px sans-serif;padding:20px}input,textarea,#ce{display:block;width:420px;margin:12px 0;padding:8px;border:1px solid #999}#ce{min-height:80px}</style>
+<h3>QuickSnip test page</h3>
+<input id="inp" placeholder="input"><textarea id="ta" rows="4" placeholder="textarea"></textarea>
+<div id="ce" contenteditable="true"></div>
+<script>
+window.chrome={storage:{local:{get:(k,cb)=>cb({snippets:[
+ {id:'1',shortcut:';hi',text:'Hello there'},
+ {id:'2',shortcut:';sig',text:'Best regards,\nMoiz\n{year}'}],license:null}),set(){}},onChanged:{addListener(){}}}};
+</script>
+<script src="../lib.js"></script><script src="../content.js"></script>

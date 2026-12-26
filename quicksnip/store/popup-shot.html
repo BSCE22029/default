@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QuickSnip</title>
+<link rel="stylesheet" href="../popup.css"><style>html{background:linear-gradient(135deg,#eef0ff,#f8f4ff)}.wrap{width:1280px;height:800px;display:flex;align-items:center;justify-content:center;gap:60px}.card{box-shadow:0 20px 60px rgba(60,50,150,.25);border-radius:14px;overflow:hidden;background:#fff;transform:scale(.98)}.t{width:420px;font:700 38px/1.2 system-ui;color:#27235e}.t small{display:block;margin-top:14px;font:400 18px/1.5 system-ui;color:#555}body{width:auto;padding:0;background:transparent}.card>.in{width:380px;padding:14px}</style>
+</head>
+<body>
+<div class="wrap"><div class="t">Save it once.<br>Type a short code.<small>Replies, proposals, follow-ups and signatures, inserted anywhere you type.</small></div><div class="card"><div class="in"><header>
+  <div class="brand"><span class="logo">;</span> QuickSnip</div>
+  <div id="plan" class="plan">Free</div>
+</header>
+
+<p class="hint">Type a shortcut then <b>Space</b> in any text box. Variables: <code>{date}</code> <code>{time}</code> <code>{day}</code> <code>{month}</code> <code>{year}</code></p>
+
+<section id="form">
+  <input id="shortcut" placeholder="Shortcut, e.g. ;hello" maxlength="30" autocomplete="off">
+  <textarea id="text" rows="4" placeholder="Text that replaces the shortcut"></textarea>
+  <div class="row">
+    <button id="save" class="primary">Save snippet</button>
+    <button id="cancel" class="ghost" hidden>Cancel</button>
+    <span id="msg" class="msg"></span>
+  </div>
+</section>
+
+<div class="counter"><span id="count"></span></div>
+<ul id="list"></ul>
+
+<section class="tools">
+  <button id="export" class="ghost" title="Pro">Export</button>
+  <button id="import" class="ghost" title="Pro">Import</button>
+  <input id="file" type="file" accept="application/json" hidden>
+</section>
+
+<section id="pro">
+  <div id="upsell">
+    <b>Go Pro</b>: unlimited snippets, import and export. <span id="price"></span>
+    <div class="row">
+      <input id="key" placeholder="License key" autocomplete="off">
+      <button id="activate" class="primary">Activate</button>
+    </div>
+    <a id="buy" href="#" target="_blank" rel="noopener">Get a license key</a>
+    <div id="proMsg" class="msg"></div>
+  </div>
+  <div id="proOn" hidden>Pro is active. Thank you!
+    <a id="deactivate" href="#">Remove license</a>
+  </div>
+</section>
+
+<script>window.chrome={storage:{local:{get:(k,cb)=>cb({snippets:[{"id":"1","shortcut":";proposal","text":"Hi Sam,\n\nI read your brief carefully. Here is how I would approach it:\n\n1. Audit the current setup\n2. Build and test in two milestones\n3. Hand over with documentation\n\nI can start Monday. Would you like a short call first?\n\nBest regards,\nMoiz"},{"id":"2","shortcut":";followup","text":"Hi, just following up on my message from {day}. Is this still something you are looking at?"},{"id":"3","shortcut":";thanks","text":"Thank you for your time today. Happy to answer any questions."},{"id":"4","shortcut":";sig","text":"Best regards,\nMoiz Ahmad\natronm.com"},{"id":"5","shortcut":";hi","text":"Hi,\n\nThanks for reaching out. I will get back to you shortly."},{"id":"6","shortcut":";invoice","text":"Hi, attached is the invoice for the work completed in {month}. Payment is due within 7 days."}],license:null,seeded:true}),set(){}},onChanged:{addListener(){}}}};</script></div></div></div><script src="../lib.js"></script>
+<script src="../config.js"></script>
+<script src="../popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QuickSnip</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">;</span> QuickSnip</div>
+  <div id="plan" class="plan">Free</div>
+</header>
+
+<p class="hint">Type a shortcut then <b>Space</b> in any text box. Variables: <code>{date}</code> <code>{time}</code> <code>{day}</code> <code>{month}</code> <code>{year}</code></p>
+
+<section id="form">
+  <input id="shortcut" placeholder="Shortcut, e.g. ;hello" maxlength="30" autocomplete="off">
+  <textarea id="text" rows="4" placeholder="Text that replaces the shortcut"></textarea>
+  <div class="row">
+    <button id="save" class="primary">Save snippet</button>
+    <button id="cancel" class="ghost" hidden>Cancel</button>
+    <span id="msg" class="msg"></span>
+  </div>
+</section>
+
+<div class="counter"><span id="count"></span></div>
+<ul id="list"></ul>
+
+<section class="tools">
+  <button id="export" class="ghost" title="Pro">Export</button>
+  <button id="import" class="ghost" title="Pro">Import</button>
+  <input id="file" type="file" accept="application/json" hidden>
+</section>
+
+<section id="pro">
+  <div id="upsell">
+    <b>Go Pro</b>: unlimited snippets, import and export. <span id="price"></span>
+    <div class="row">
+      <input id="key" placeholder="License key" autocomplete="off">
+      <button id="activate" class="primary">Activate</button>
+    </div>
+    <a id="buy" href="#" target="_blank" rel="noopener">Get a license key</a>
+    <div id="proMsg" class="msg"></div>
+  </div>
+  <div id="proOn" hidden>Pro is active. Thank you!
+    <a id="deactivate" href="#">Remove license</a>
+  </div>
+</section>
+
+<script src="lib.js"></script>
+<script src="config.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

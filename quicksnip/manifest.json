@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "QuickSnip - Text Expander for Freelancers & Sales",
+  "short_name": "QuickSnip",
+  "version": "1.0.0",
+  "description": "Type a short code like ;proposal and a space to insert your saved reply, proposal or follow-up anywhere. Works in Gmail, LinkedIn, Upwork, Fiverr and any text box.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "QuickSnip",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "48": "icons/48.png" }
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.gumroad.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["lib.js", "content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}
