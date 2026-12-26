@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TimeSlip</title>
+<style>
+*{box-sizing:border-box}body{width:360px;margin:0;padding:14px;font:13px/1.4 system-ui,Segoe UI,sans-serif;color:#1f2430}
+h1{font-size:16px;margin:0 0 10px;display:flex;gap:8px;align-items:center}h1 i{font-style:normal;background:#059669;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px}
+.row{display:flex;gap:6px}input{padding:8px;border:1px solid #d5dce2;border-radius:8px;font:inherit;min-width:0}#project{flex:1}#rate{width:80px}
+button{border:0;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}
+#toggle{width:100%;margin:8px 0;padding:11px;background:#059669;color:#fff;font-size:15px}#toggle.on{background:#dc2626}
+#clock{font:700 28px ui-monospace,Consolas,monospace;text-align:center;margin:4px 0;color:#065f46}
+.sum{display:flex;gap:8px;margin:10px 0}.sum div{flex:1;background:#f0fdf4;border-radius:8px;padding:8px}.sum b{display:block;font-size:15px}.sum span{font-size:11px;color:#667}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#778;margin:12px 0 4px}
+table{width:100%;border-collapse:collapse}td{padding:4px 2px;border-bottom:1px solid #f0f1f6}td:last-child{text-align:right}
+.x{background:none;color:#99a;padding:0 4px}.x:hover{color:#dc2626}
+#list{max-height:140px;overflow:auto}
+.ghost{background:#ecfdf5;color:#065f46}
+.msg{color:#b42318;font-size:12px;min-height:16px}
+footer{margin-top:10px;font-size:11px;color:#889}footer a{color:#059669}
+</style><style>html{background:linear-gradient(135deg,#f4f7fb,#fbf6ff)}body{width:auto!important;padding:0!important;margin:0}.wrap{width:1280px;height:800px;display:flex;align-items:center;justify-content:center;gap:70px}.card{background:#fff;box-shadow:0 20px 60px rgba(40,50,90,.25);border-radius:14px;transform:scale(1.15)}.in{width:360px;padding:14px}.t{width:430px;font:700 40px/1.2 system-ui;color:#1f2a44}.t small{display:block;margin-top:16px;font:400 19px/1.5 system-ui;color:#556}</style></head><div class="wrap"><div class="t">Track time. Invoice with confidence.<small>One-click project timer with hourly rates, weekly totals and CSV export.</small></div><div class="card"><div class="in">
+<h1><i>T</i> TimeSlip</h1>
+<div class="row"><input id="project" list="plist" placeholder="Project or client" maxlength="60"><input id="rate" type="number" min="0" step="0.5" placeholder="$/hour"></div>
+<datalist id="plist"></datalist>
+<div id="clock">0:00:00</div>
+<button id="toggle">Start timer</button>
+<div class="msg" id="msg"></div>
+<div class="sum"><div><b id="today">0:00:00</b><span>Today</span></div><div><b id="week">0:00:00</b><span>This week</span></div><div><b id="earn">$0.00</b><span>Week earnings</span></div></div>
+<h2>This week by project</h2><div id="byp"></div>
+<h2>Recent entries</h2><div id="list"></div>
+<div class="row" style="margin-top:8px"><button class="ghost" id="csv">Export CSV</button><button class="ghost" id="clear">Clear all</button></div>
+<footer>Data stays in your browser. Built by <a href="https://atronm.com" target="_blank" rel="noopener">Atronm</a>.</footer>
+<script>window.chrome={storage:{local:{get:(k,cb)=>cb({"running":{"project":"Client website redesign","start":1798294449788,"rate":45},"rates":{"Client website redesign":45,"Firmware support":60,"Logo animation":35},"entries":[{"id":"a","project":"Firmware support","start":1798178481788,"end":1798187481788,"rate":60},{"id":"b","project":"Client website redesign","start":1798095681788,"end":1798110081788,"rate":45},{"id":"c","project":"Logo animation","start":1798113681788,"end":1798119081788,"rate":35},{"id":"d","project":"Firmware support","start":1798005681788,"end":1798019181788,"rate":60}]}),set(){}},onChanged:{addListener(){}}}};</script><script src="../timeslip/lib.js"></script><script src="../timeslip/popup.js"></script></div></div></div><script>setTimeout(()=>{},150)</script></body></html>

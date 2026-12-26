@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PageMD</title>
+<style>
+*{box-sizing:border-box}body{width:320px;margin:0;padding:14px;font:13px/1.4 system-ui,Segoe UI,sans-serif;color:#1f2430}
+h1{font-size:16px;margin:0 0 10px;display:flex;gap:8px;align-items:center}h1 i{font-style:normal;background:#0e7490;color:#fff;border-radius:6px;padding:1px 6px;font-size:12px}
+button{width:100%;margin-bottom:8px;padding:9px;border:0;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;background:#0e7490;color:#fff}
+button.alt{background:#e8f4f8;color:#0e5a70}button:hover{filter:brightness(.95)}
+label{display:flex;gap:6px;align-items:center;margin:4px 0 10px;color:#556}
+#st{min-height:18px;font-size:12px;color:#16794a}#st.err{color:#b42318}
+textarea{width:100%;height:90px;margin-top:6px;border:1px solid #d5dce2;border-radius:8px;padding:6px;font:11px/1.4 ui-monospace,Consolas,monospace;display:none}
+footer{margin-top:10px;font-size:11px;color:#889}footer a{color:#0e7490}
+</style><style>html{background:linear-gradient(135deg,#f4f7fb,#fbf6ff)}body{width:auto!important;padding:0!important;margin:0}.wrap{width:1280px;height:800px;display:flex;align-items:center;justify-content:center;gap:70px}.card{background:#fff;box-shadow:0 20px 60px rgba(40,50,90,.25);border-radius:14px;transform:scale(1.15)}.in{width:360px;padding:14px}.t{width:430px;font:700 40px/1.2 system-ui;color:#1f2a44}.t small{display:block;margin-top:16px;font:400 19px/1.5 system-ui;color:#556}</style></head><div class="wrap"><div class="t">Copy any page as clean Markdown<small>Paste it into ChatGPT or Claude without menus, ads or clutter. Runs locally.</small></div><div class="card"><div class="in">
+<h1><i>MD</i> PageMD</h1>
+<button id="page">Copy page as Markdown</button>
+<button id="sel" class="alt">Copy selected text as Markdown</button>
+<button id="dl" class="alt">Download page as .md file</button>
+<label><input type="checkbox" id="src" checked> Add title and source link</label>
+<div id="st"></div>
+<textarea id="out" readonly></textarea>
+<footer>Runs in your browser only. Built by <a href="https://atronm.com" target="_blank" rel="noopener">Atronm</a>: custom extensions and AI agents.</footer>
+<script>window.chrome={storage:{local:{get:(k,cb)=>cb({}),set(){}},onChanged:{addListener(){}}}};</script><script src="../pagemd/popup.js"></script></div></div></div><script>setTimeout(()=>{
+  document.getElementById('st').textContent='Copied. 4,128 characters, about 1,032 tokens';
+  const o=document.getElementById('out');o.style.display='block';o.value='# How to Choose a Standing Desk\n\nSource: https://example.com/standing-desk-guide\n\n## What to look for\n\n- **Height range**: at least 25 to 50 inches\n- **Motor**: dual motors lift heavier loads\n\n| Model | Price |\n| --- | --- |\n| Basic | $249 |';},150)</script></body></html>

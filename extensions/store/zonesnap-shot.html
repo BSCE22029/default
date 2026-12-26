@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ZoneSnap</title>
+<style>
+*{box-sizing:border-box}body{width:360px;margin:0;padding:14px;font:13px/1.4 system-ui,Segoe UI,sans-serif;color:#1f2430}
+h1{font-size:16px;margin:0 0 10px;display:flex;gap:8px;align-items:center}h1 i{font-style:normal;background:#d97706;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px}
+.row{display:flex;gap:6px;margin-bottom:6px}input,select{padding:8px;border:1px solid #d5dce2;border-radius:8px;font:inherit;min-width:0}
+#time{width:100px}#date{flex:1}#from{flex:1;width:100%}
+button{border:0;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;background:#fef3c7;color:#92400e}
+button.p{background:#d97706;color:#fff}
+.msg{color:#b42318;font-size:12px;min-height:16px}
+table{width:100%;border-collapse:collapse;margin:6px 0}td{padding:7px 4px;border-bottom:1px solid #f0f1f6}
+td.t{font-weight:700;font-size:15px;white-space:nowrap}td.z small{display:block;color:#889}
+.tag{font-size:11px;background:#fee2e2;color:#b91c1c;border-radius:99px;padding:1px 6px;margin-left:4px}.tag.n{background:#dbeafe;color:#1d4ed8}
+.x{background:none;color:#99a;padding:0 4px}.x:hover{color:#dc2626}
+footer{margin-top:10px;font-size:11px;color:#889}footer a{color:#d97706}
+</style><style>html{background:linear-gradient(135deg,#f4f7fb,#fbf6ff)}body{width:auto!important;padding:0!important;margin:0}.wrap{width:1280px;height:800px;display:flex;align-items:center;justify-content:center;gap:70px}.card{background:#fff;box-shadow:0 20px 60px rgba(40,50,90,.25);border-radius:14px;transform:scale(1.15)}.in{width:360px;padding:14px}.t{width:430px;font:700 40px/1.2 system-ui;color:#1f2a44}.t small{display:block;margin-top:16px;font:400 19px/1.5 system-ui;color:#556}</style></head><div class="wrap"><div class="t">One time. Every client time zone.<small>Daylight saving and day changes handled. Copy a ready-to-send summary.</small></div><div class="card"><div class="in">
+<h1><i>Z</i> ZoneSnap</h1>
+<div class="row"><input id="time" placeholder="3:30 pm" value="3:00 pm"><input id="date" type="date"></div>
+<div class="row"><select id="from"></select></div>
+<div class="msg" id="msg"></div>
+<table id="res"></table>
+<div class="row"><select id="add" style="flex:1"></select><button id="addb">Add zone</button></div>
+<div class="row"><button class="p" id="copy" style="flex:1">Copy summary</button></div>
+<footer>Daylight saving handled automatically. Built by <a href="https://atronm.com" target="_blank" rel="noopener">Atronm</a>.</footer>
+<script>window.chrome={storage:{local:{get:(k,cb)=>cb({"from":"America/New_York","targets":["Europe/London","Asia/Karachi","America/Los_Angeles","Asia/Dubai","Australia/Sydney"]}),set(){}},onChanged:{addListener(){}}}};</script><script src="../zonesnap/lib.js"></script><script src="../zonesnap/popup.js"></script></div></div></div><script>setTimeout(()=>{document.getElementById('time').value='3:00 pm';document.getElementById('time').dispatchEvent(new Event('input'));},150)</script></body></html>
