@@ -17,9 +17,10 @@
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
-  function persist() { chrome.storage.local.set({ targets: targets, from: $('from').value }); }
+  function persist() { if (!$('from').value) return; chrome.storage.local.set({ targets: targets, from: $('from').value }); }
 
   function render() {
+    if (!$('from').value) return; // settings still loading
     var t = ZS.parseTime($('time').value);
     var ds = ($('date').value || '').split('-').map(Number);
     $('msg').textContent = '';

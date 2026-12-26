@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "PickColor - Eyedropper, Palette and Contrast Checker",
+  "short_name": "PickColor",
+  "version": "1.0.0",
+  "description": "Pick any color from your screen, copy HEX, RGB or HSL in one click, generate shades and check WCAG contrast. No tracking, no account.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "PickColor", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["storage"]
+}

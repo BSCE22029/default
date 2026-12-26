@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "FocusGuard - Website Blocker and Pomodoro Timer",
+  "short_name": "FocusGuard",
+  "version": "1.0.0",
+  "description": "Block distracting websites while you work. Pomodoro focus sessions, daily stats and a calm block page. No account, data stays in your browser.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "FocusGuard", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["storage", "alarms", "declarativeNetRequest"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "web_accessible_resources": [{ "resources": ["blocked.html"], "matches": ["<all_urls>"] }]
+}

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "TabStash - Save Tabs, Close Duplicates, Free Memory",
+  "short_name": "TabStash",
+  "version": "1.0.0",
+  "description": "Save all open tabs in one click, restore them later, and close duplicate tabs. Fewer tabs, less memory, nothing lost. No account, data stays in your browser.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "TabStash", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["tabs", "storage"]
+}

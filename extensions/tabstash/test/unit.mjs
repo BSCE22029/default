@@ -1,0 +1,23 @@
+import assert from 'assert';
+await import('../lib.js');const T=globalThis.TSH;
+assert.strictEqual(T.canon('https://Example.com/a/?utm_source=x&id=2#top'),'https://example.com/a?id=2');
+assert.strictEqual(T.canon('https://example.com/'),'https://example.com/');
+assert.strictEqual(T.canon('https://example.com'),'https://example.com/');
+assert.strictEqual(T.canon('https://example.com/a?fbclid=1'),T.canon('https://example.com/a/'));
+assert.notStrictEqual(T.canon('https://example.com/a?id=1'),T.canon('https://example.com/a?id=2'));
+assert.strictEqual(T.canon('not a url'),'not a url');
+assert.ok(T.stashable('https://x.com')&&T.stashable('http://x.com'));
+['chrome://settings','chrome-extension://abc/popup.html','about:blank','',undefined,'file:///c:/a.txt','javascript:1'].forEach(u=>assert.ok(!T.stashable(u),String(u)));
+// duplicates: keep active, never close pinned
+const tabs=[{id:1,url:'https://a.com/x',active:false},{id:2,url:'https://a.com/x#frag',active:true},{id:3,url:'https://b.com',active:false},{id:4,url:'https://b.com/',active:false,pinned:true},{id:5,url:'https://c.com',active:false},{id:6,url:'chrome://newtab',active:false},{id:7,url:'chrome://newtab',active:false}];
+assert.deepStrictEqual(T.findDuplicates(tabs).sort(),[1],'a.com dup of active; b.com second is pinned so kept; chrome:// ignored');
+assert.deepStrictEqual(T.findDuplicates([{id:1,url:'https://q.com',active:false},{id:2,url:'https://q.com',active:false},{id:3,url:'https://q.com',active:false}]).length,2);
+const s=T.makeStash([{url:'https://a.com',title:'A'},{url:'https://a.com/#x',title:'A2'},{url:'chrome://x',title:'no'},{url:'https://b.com',title:''}],1700000000000);
+assert.strictEqual(s.items.length,2);assert.strictEqual(s.items[1].title,'https://b.com');assert.ok(s.id.startsWith('s'));
+const list=[s,{id:'z',at:5,items:[{url:'https://zzz.org',title:'Zebra facts'}]}];
+assert.strictEqual(T.search(list,'').length,2);assert.strictEqual(T.search(list,'zebra').length,1);assert.strictEqual(T.search(list,'ZEBRA')[0].items.length,1);
+assert.strictEqual(T.search(list,'nothing-here').length,0);
+const md=T.toMarkdown([{id:'z',at:5,items:[{url:'https://zzz.org',title:'Zebra [facts]'}]}]);
+assert.ok(md.includes('- [Zebra facts](https://zzz.org)')&&md.includes('(1 tab)'));
+assert.strictEqual(T.host('https://www.example.com/x'),'example.com');
+console.log('tabstash unit: all passed');
